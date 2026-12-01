@@ -14,6 +14,7 @@
         ctx: null,
         terrainCache: null,
         terrainData: null,
+        tank: null,
         game: null,
         isRunning: false,
         animationFrameId: null,
@@ -700,6 +701,11 @@
             ctx.drawImage(loopState.terrainCache, 0, 0);
         }
 
+        // Render player tank above the battlefield terrain
+        if (loopState.tank && typeof loopState.tank.render === 'function') {
+            loopState.tank.render(ctx);
+        }
+
         // Compact non-intrusive corner badges preserving open battlefield visibility
         ctx.save();
         ctx.font = 'bold 11px Consolas, monospace';
@@ -804,7 +810,10 @@
             const game = new Game(loopState.canvas, GAME_CONFIG);
             game.init();
             loopState.game = game;
+            loopState.tank = game.tank;
             window.tankTrialGame = game;
+        } else if (typeof Tank === 'function') {
+            loopState.tank = new Tank(GAME_CONFIG);
         }
 
         // Generate and cache static battlefield terrain once before starting the loop.
@@ -825,6 +834,14 @@
                 canvasWidth: loopState.canvas.width,
                 canvasHeight: loopState.canvas.height,
                 terrainCached: Boolean(loopState.terrainCache),
+                tankState: loopState.tank ? {
+                    x: loopState.tank.x,
+                    y: loopState.tank.y,
+                    width: loopState.tank.width,
+                    height: loopState.tank.height,
+                    angle: loopState.tank.angle,
+                    turretAngle: loopState.tank.turretAngle
+                } : null,
                 terrainCounts: loopState.terrainData ? {
                     grassPatches: loopState.terrainData.grassPatches.length,
                     dirtPatches: loopState.terrainData.dirtPatches.length,

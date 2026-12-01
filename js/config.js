@@ -6,7 +6,7 @@
 const GAME_CONFIG = Object.freeze({
     GAME_TITLE: 'TANK TRIAL',
     GAME_ID: 'G0254',
-    PHASE_LABEL: 'PHASE 3 // BATTLEFIELD TERRAIN',
+    PHASE_LABEL: 'PHASE 4 // TANK RENDERING',
 
     CANVAS_WIDTH: 900,
     CANVAS_HEIGHT: 600,
@@ -71,6 +71,41 @@ const GAME_CONFIG = Object.freeze({
             bushHighlight: '#3b542d',
             markingYellow: 'rgba(212, 167, 44, 0.65)',
             markingYellowSoft: 'rgba(212, 167, 44, 0.34)'
+        })
+    }),
+
+    TANK: Object.freeze({
+        START_X: 450,
+        START_Y: 536,
+        WIDTH: 42,
+        HEIGHT: 52,
+        INITIAL_ROTATION: -Math.PI / 2,
+        INITIAL_TURRET_ANGLE: 0,
+        MOVE_SPEED: 180,
+        ROTATION_SPEED: 2.8,
+        TURRET_ROTATION_SPEED: 3.2,
+        COLORS: Object.freeze({
+            shadow: 'rgba(10, 14, 9, 0.42)',
+            trackBase: '#1d211d',
+            trackBorder: '#101210',
+            trackSegment: '#343a33',
+            trackHighlight: '#4e554c',
+            hullDark: '#2d3b25',
+            hullBase: '#3f5234',
+            hullLight: '#506642',
+            hullEdge: 'rgba(208, 222, 190, 0.24)',
+            hullSeam: 'rgba(18, 24, 15, 0.55)',
+            engineVent: '#1f261c',
+            turretBase: '#495e3c',
+            turretDark: '#334329',
+            turretLight: '#5e764e',
+            cannonBase: '#394236',
+            cannonLight: '#566152',
+            cannonDark: '#222820',
+            hatchBase: '#36462d',
+            hatchRim: '#5a6e4d',
+            headlight: '#e8d48b',
+            accentStripe: 'rgba(212, 167, 44, 0.72)'
         })
     }),
 
