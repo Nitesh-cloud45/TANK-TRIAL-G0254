@@ -152,6 +152,17 @@ body {
     border-radius: 3px;
 }
 
+.canvas-error-banner {
+    padding: 24px 20px;
+    text-align: center;
+    color: var(--accent-amber);
+    background-color: rgba(20, 23, 20, 0.9);
+    border: 1px solid rgba(212, 167, 44, 0.45);
+    border-radius: 4px;
+    font-family: "Consolas", "Courier New", monospace;
+    font-size: 0.95rem;
+}
+
 .game-footer {
     display: flex;
     flex-wrap: wrap;
