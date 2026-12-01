@@ -15,6 +15,9 @@
         terrainCache: null,
         terrainData: null,
         tank: null,
+        input: null,
+        inputChips: [],
+        lastInputSignature: '',
         game: null,
         isRunning: false,
         animationFrameId: null,
@@ -662,6 +665,59 @@
     }
 
     /**
+     * Caches input testing indicator DOM nodes for Phase 5 key monitoring.
+     */
+    function initializeInputDebugPanel() {
+        const panel = document.getElementById('inputDebugPanel');
+        if (!panel) {
+            return;
+        }
+
+        const labelMap = {
+            KeyW: 'W',
+            KeyA: 'A',
+            KeyS: 'S',
+            KeyD: 'D',
+            ArrowUp: '↑',
+            ArrowLeft: '←',
+            ArrowDown: '↓',
+            ArrowRight: '→',
+            Space: 'SPACE'
+        };
+
+        const chips = panel.querySelectorAll('[data-key]');
+        loopState.inputChips = Array.from(chips).map((el) => ({
+            el,
+            code: el.getAttribute('data-key'),
+            label: labelMap[el.getAttribute('data-key')] || el.getAttribute('data-key')
+        }));
+    }
+
+    /**
+     * Updates the temporary development input indicator only when pressed keys change.
+     */
+    function updateInputDebugPanel() {
+        if (!loopState.input || loopState.inputChips.length === 0) {
+            return;
+        }
+
+        const signature = loopState.inputChips
+            .map((chip) => (loopState.input.isKeyPressed(chip.code) ? '1' : '0'))
+            .join('');
+
+        if (signature === loopState.lastInputSignature) {
+            return;
+        }
+
+        loopState.lastInputSignature = signature;
+        for (const chip of loopState.inputChips) {
+            const active = loopState.input.isKeyPressed(chip.code);
+            chip.el.textContent = `${chip.label}: ${active ? 'ACTIVE' : 'INACTIVE'}`;
+            chip.el.classList.toggle('is-active', active);
+        }
+    }
+
+    /**
      * Updates core loop timing and telemetry.
      * @param {number} deltaTime - Clamped elapsed seconds since the previous frame.
      */
@@ -678,7 +734,9 @@
             loopState.fpsTimer = 0;
         }
 
-        // Future phases will invoke tank, input, hazards, checkpoints, and collision updates here.
+        updateInputDebugPanel();
+
+        // Future phases will apply tank movement, collision, checkpoints, and hazards here.
     }
 
     /**
@@ -811,10 +869,20 @@
             game.init();
             loopState.game = game;
             loopState.tank = game.tank;
+            loopState.input = game.input;
             window.tankTrialGame = game;
-        } else if (typeof Tank === 'function') {
-            loopState.tank = new Tank(GAME_CONFIG);
+        } else {
+            if (typeof Tank === 'function') {
+                loopState.tank = new Tank(GAME_CONFIG);
+            }
+            if (typeof InputManager === 'function') {
+                loopState.input = new InputManager(GAME_CONFIG);
+                loopState.input.init();
+            }
         }
+
+        initializeInputDebugPanel();
+        updateInputDebugPanel();
 
         // Generate and cache static battlefield terrain once before starting the loop.
         const terrain = buildTerrainCache(GAME_CONFIG);
@@ -834,6 +902,7 @@
                 canvasWidth: loopState.canvas.width,
                 canvasHeight: loopState.canvas.height,
                 terrainCached: Boolean(loopState.terrainCache),
+                inputState: loopState.input ? loopState.input.getControlState() : null,
                 tankState: loopState.tank ? {
                     x: loopState.tank.x,
                     y: loopState.tank.y,

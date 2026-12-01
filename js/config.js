@@ -6,7 +6,7 @@
 const GAME_CONFIG = Object.freeze({
     GAME_TITLE: 'TANK TRIAL',
     GAME_ID: 'G0254',
-    PHASE_LABEL: 'PHASE 4 // TANK RENDERING',
+    PHASE_LABEL: 'PHASE 5 // INPUT SYSTEM',
 
     CANVAS_WIDTH: 900,
     CANVAS_HEIGHT: 600,
@@ -115,5 +115,22 @@ const GAME_CONFIG = Object.freeze({
         showGrid: true,
         targetFps: 60,
         difficulty: 'standard'
+    }),
+
+    INPUT: Object.freeze({
+        CONTROLS: Object.freeze({
+            FORWARD: Object.freeze(['KeyW', 'ArrowUp']),
+            BACKWARD: Object.freeze(['KeyS', 'ArrowDown']),
+            TURN_LEFT: Object.freeze(['KeyA', 'ArrowLeft']),
+            TURN_RIGHT: Object.freeze(['KeyD', 'ArrowRight']),
+            ACTION: Object.freeze(['Space'])
+        }),
+        PREVENT_DEFAULT_CODES: Object.freeze([
+            'ArrowUp',
+            'ArrowDown',
+            'ArrowLeft',
+            'ArrowRight',
+            'Space'
+        ])
     })
 });

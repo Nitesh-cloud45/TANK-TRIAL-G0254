@@ -7,6 +7,44 @@
     <title>TANK TRIAL | G0254</title>
     <link rel="icon" href="data:,">
     <link rel="stylesheet" href="css/style.css">
+    <style>
+        .input-debug-panel {
+            width: 100%;
+            max-width: 926px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 10px 14px;
+            background: rgba(24, 28, 24, 0.92);
+            border: 1px solid var(--border-olive);
+            border-radius: 6px;
+            font-family: "Consolas", "Courier New", monospace;
+            font-size: 0.76rem;
+            letter-spacing: 0.05em;
+        }
+        .input-debug-label {
+            color: var(--accent-amber);
+            font-weight: 700;
+            margin-right: 4px;
+            text-transform: uppercase;
+        }
+        .input-key-chip {
+            padding: 4px 8px;
+            border-radius: 3px;
+            background-color: rgba(20, 23, 20, 0.85);
+            border: 1px solid var(--border-steel);
+            color: var(--text-muted);
+            transition: border-color 0.08s ease, color 0.08s ease, background-color 0.08s ease;
+        }
+        .input-key-chip.is-active {
+            background-color: rgba(212, 167, 44, 0.16);
+            border-color: var(--accent-amber);
+            color: var(--accent-amber);
+            font-weight: 700;
+        }
+    </style>
 </head>
 <body>
     <div class="page-wrapper">
@@ -14,7 +52,7 @@
             <div class="title-row">
                 <span class="game-id-badge" aria-label="Game Identification">ID: G0254</span>
                 <h1 class="game-title">TANK TRIAL</h1>
-                <span class="status-badge">PHASE 2 // LOOP ACTIVE</span>
+                <span class="status-badge">PHASE 5 // INPUT SYSTEM</span>
             </div>
             <p class="game-subtitle">2D Tactical Armored Trial &mdash; 5 Sectors</p>
         </header>
@@ -26,6 +64,19 @@
                 </canvas>
             </div>
         </main>
+
+        <section id="inputDebugPanel" class="input-debug-panel" aria-label="Input Detection Monitor">
+            <span class="input-debug-label">INPUT MONITOR:</span>
+            <span class="input-key-chip" data-key="KeyW">W: INACTIVE</span>
+            <span class="input-key-chip" data-key="KeyA">A: INACTIVE</span>
+            <span class="input-key-chip" data-key="KeyS">S: INACTIVE</span>
+            <span class="input-key-chip" data-key="KeyD">D: INACTIVE</span>
+            <span class="input-key-chip" data-key="ArrowUp">&uarr;: INACTIVE</span>
+            <span class="input-key-chip" data-key="ArrowLeft">&larr;: INACTIVE</span>
+            <span class="input-key-chip" data-key="ArrowDown">&darr;: INACTIVE</span>
+            <span class="input-key-chip" data-key="ArrowRight">&rarr;: INACTIVE</span>
+            <span class="input-key-chip" data-key="Space">SPACE: INACTIVE</span>
+        </section>
 
         <footer class="game-footer">
             <span>TANK TRIAL (G0254)</span>
