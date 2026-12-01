@@ -6,7 +6,7 @@
 const GAME_CONFIG = Object.freeze({
     GAME_TITLE: 'TANK TRIAL',
     GAME_ID: 'G0254',
-    PHASE_LABEL: 'PHASE 2 // CANVAS & LOOP',
+    PHASE_LABEL: 'PHASE 3 // BATTLEFIELD TERRAIN',
 
     CANVAS_WIDTH: 900,
     CANVAS_HEIGHT: 600,
@@ -23,16 +23,55 @@ const GAME_CONFIG = Object.freeze({
     }),
 
     BACKGROUND_COLORS: Object.freeze({
-        primary: '#1f291c',
-        secondary: '#171f16',
+        primary: '#2b3a24',
+        secondary: '#1e2a19',
         charcoal: '#141714',
-        gridLine: 'rgba(184, 194, 166, 0.08)',
-        gridMajor: 'rgba(184, 194, 166, 0.14)',
+        gridLine: 'rgba(184, 194, 166, 0.055)',
+        gridMajor: 'rgba(184, 194, 166, 0.10)',
         sectorTint: 'rgba(43, 56, 39, 0.32)',
         border: '#4a5c42',
         accent: '#d4a72c',
         textPrimary: '#e6eadf',
         textMuted: '#9aa692'
+    }),
+
+    TERRAIN: Object.freeze({
+        SEED: 20260254,
+        ROAD: Object.freeze({
+            x: 370,
+            width: 160,
+            shoulderWidth: 16,
+            surfaceBase: '#5b4c36',
+            surfaceCenter: '#65553d',
+            shoulderColor: '#3f3827',
+            borderColor: '#30281c',
+            trackColor: 'rgba(42, 33, 21, 0.42)',
+            trackHighlight: 'rgba(122, 105, 78, 0.24)'
+        }),
+        START_ZONE: Object.freeze({
+            x: 400,
+            y: 498,
+            width: 100,
+            height: 74
+        }),
+        COLORS: Object.freeze({
+            grassBase: '#2c3b24',
+            grassDark: '#212e1b',
+            grassDeep: '#1a2515',
+            grassLight: '#374a2e',
+            grassTuft: '#455b38',
+            dirtPatch: '#423a29',
+            dirtPatchEdge: 'rgba(54, 46, 32, 0.55)',
+            stoneDark: '#4f534d',
+            stoneMid: '#686d65',
+            stoneLight: '#82877e',
+            bushShadow: 'rgba(12, 18, 10, 0.45)',
+            bushOuter: '#1c2b16',
+            bushMid: '#2a3e20',
+            bushHighlight: '#3b542d',
+            markingYellow: 'rgba(212, 167, 44, 0.65)',
+            markingYellowSoft: 'rgba(212, 167, 44, 0.34)'
+        })
     }),
 
     DEFAULT_SETTINGS: Object.freeze({

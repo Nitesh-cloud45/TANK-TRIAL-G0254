@@ -1,17 +1,19 @@
 /**
  * TANK TRIAL (G0254)
- * Phase 2: HTML5 Canvas initialization and core requestAnimationFrame game loop.
+ * Phase 2 & 3: HTML5 Canvas initialization, core game loop, and top-down military battlefield terrain.
  */
 
 (function () {
     'use strict';
 
     /**
-     * Application runtime state for the core loop.
+     * Application runtime state for the core loop and cached battlefield scene.
      */
     const loopState = {
         canvas: null,
         ctx: null,
+        terrainCache: null,
+        terrainData: null,
         game: null,
         isRunning: false,
         animationFrameId: null,
@@ -23,6 +25,22 @@
         fpsFrameCounter: 0,
         fpsTimer: 0
     };
+
+    /**
+     * Creates a deterministic pseudo-random generator (Mulberry32) so terrain
+     * features are generated identically once and remain stationary across frames.
+     * @param {number} seed
+     * @returns {function(): number}
+     */
+    function createSeededRng(seed) {
+        let state = seed >>> 0;
+        return function nextRandom() {
+            state = (state + 0x6D2B79F5) >>> 0;
+            let t = Math.imul(state ^ (state >>> 15), 1 | state);
+            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+    }
 
     /**
      * Displays a non-intrusive fallback banner when Canvas initialization fails.
@@ -77,7 +95,573 @@
     }
 
     /**
-     * Updates core loop timing, telemetry, and future non-gameplay simulation hooks.
+     * Checks whether an x-coordinate falls within the main road + shoulder buffer.
+     * @param {number} x
+     * @param {object} road
+     * @param {number} padding
+     * @returns {boolean}
+     */
+    function isNearRoad(x, road, padding) {
+        return x >= road.x - road.shoulderWidth - padding &&
+            x <= road.x + road.width + road.shoulderWidth + padding;
+    }
+
+    /**
+     * Generates all static battlefield terrain geometry once using a seeded PRNG.
+     * Keeps decorative props out of the main road and starting zone for future gameplay.
+     * @param {object} config
+     * @returns {object}
+     */
+    function generateBattlefieldData(config) {
+        const rng = createSeededRng(config.TERRAIN.SEED);
+        const width = config.CANVAS_WIDTH;
+        const height = config.CANVAS_HEIGHT;
+        const road = config.TERRAIN.ROAD;
+
+        const grassPatches = [];
+        for (let i = 0; i < 42; i += 1) {
+            const x = rng() * width;
+            const y = rng() * height;
+            if (isNearRoad(x, road, 24)) {
+                continue;
+            }
+            grassPatches.push({
+                x,
+                y,
+                rx: 26 + rng() * 44,
+                ry: 16 + rng() * 30,
+                rotation: rng() * Math.PI,
+                tone: rng() > 0.45 ? 'dark' : 'light'
+            });
+        }
+
+        const dirtPatches = [];
+        for (let i = 0; i < 10; i += 1) {
+            const onLeft = i % 2 === 0;
+            const x = onLeft
+                ? 110 + rng() * (road.x - 165)
+                : road.x + road.width + 55 + rng() * (width - (road.x + road.width + 165));
+            const y = 70 + rng() * (height - 140);
+            const blobs = [];
+            const blobCount = 3 + Math.floor(rng() * 3);
+            for (let b = 0; b < blobCount; b += 1) {
+                const angle = (Math.PI * 2 * b) / blobCount + rng() * 0.8;
+                const dist = 8 + rng() * 14;
+                blobs.push({
+                    dx: Math.cos(angle) * dist,
+                    dy: Math.sin(angle) * dist,
+                    rx: 12 + rng() * 14,
+                    ry: 8 + rng() * 11,
+                    rotation: rng() * Math.PI
+                });
+            }
+            dirtPatches.push({ x, y, blobs });
+        }
+
+        const grassTufts = [];
+        for (let i = 0; i < 110; i += 1) {
+            const x = 18 + rng() * (width - 36);
+            const y = 18 + rng() * (height - 36);
+            if (isNearRoad(x, road, 14)) {
+                continue;
+            }
+            grassTufts.push({
+                x,
+                y,
+                scale: 0.75 + rng() * 0.65,
+                tilt: (rng() - 0.5) * 0.5
+            });
+        }
+
+        // Decorative stones scattered naturally in fields and along outer shoulders
+        const stones = [];
+        for (let i = 0; i < 55; i += 1) {
+            const x = 22 + rng() * (width - 44);
+            const y = 22 + rng() * (height - 44);
+            // Leave center of main road clear for smooth driving and checkpoints
+            if (x > road.x + 18 && x < road.x + road.width - 18) {
+                continue;
+            }
+            stones.push({
+                x,
+                y,
+                radius: 2 + rng() * 3.8,
+                aspect: 0.65 + rng() * 0.45,
+                rotation: rng() * Math.PI,
+                shade: rng() > 0.5 ? 'mid' : 'dark'
+            });
+        }
+
+        // Road surface pebbles & grit speckles
+        const roadSpeckles = [];
+        for (let i = 0; i < 150; i += 1) {
+            roadSpeckles.push({
+                x: road.x + 8 + rng() * (road.width - 16),
+                y: 8 + rng() * (height - 16),
+                size: 1 + rng() * 1.8,
+                alpha: 0.14 + rng() * 0.22,
+                light: rng() > 0.5
+            });
+        }
+
+        // Outer-edge decorative rock outcrops (separate from future playable obstacles)
+        const rockClusters = [
+            { x: 48, y: 120, scale: 1.0 },
+            { x: 74, y: 468, scale: 0.9 },
+            { x: 852, y: 158, scale: 1.05 },
+            { x: 830, y: 505, scale: 0.85 }
+        ];
+
+        // Bushes placed strictly near left/right outer edges without overlapping rock clusters
+        const bushes = [];
+        const edgeZones = [
+            { minX: 28, maxX: 96 },
+            { minX: width - 96, maxX: width - 28 }
+        ];
+        for (let z = 0; z < edgeZones.length; z += 1) {
+            const zone = edgeZones[z];
+            for (let i = 0; i < 9; i += 1) {
+                const baseY = 42 + i * 64 + (rng() - 0.5) * 20;
+                const x = zone.minX + rng() * (zone.maxX - zone.minX);
+                const overlapsRock = rockClusters.some(
+                    (rc) => Math.hypot(rc.x - x, rc.y - baseY) < 42
+                );
+                if (overlapsRock) {
+                    continue;
+                }
+                const baseRadius = 13 + rng() * 9;
+                const lobes = [];
+                const lobeCount = 4;
+                for (let l = 0; l < lobeCount; l += 1) {
+                    const angle = (Math.PI * 2 * l) / lobeCount + rng() * 0.7;
+                    const dist = baseRadius * (0.35 + rng() * 0.35);
+                    lobes.push({
+                        dx: Math.cos(angle) * dist,
+                        dy: Math.sin(angle) * dist,
+                        r: baseRadius * (0.52 + rng() * 0.25)
+                    });
+                }
+                bushes.push({ x, y: baseY, r: baseRadius, lobes });
+            }
+        }
+
+        return {
+            grassPatches,
+            dirtPatches,
+            grassTufts,
+            stones,
+            roadSpeckles,
+            bushes,
+            rockClusters
+        };
+    }
+
+    /**
+     * Renders the olive-green grass base, organic terrain patches, and dirt clearings.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {object} config
+     * @param {object} data
+     */
+    function paintGrassTerrain(ctx, config, data) {
+        const width = config.CANVAS_WIDTH;
+        const height = config.CANVAS_HEIGHT;
+        const colors = config.TERRAIN.COLORS;
+
+        const baseGrad = ctx.createRadialGradient(
+            width / 2,
+            height / 2,
+            60,
+            width / 2,
+            height / 2,
+            width * 0.65
+        );
+        baseGrad.addColorStop(0, colors.grassBase);
+        baseGrad.addColorStop(1, colors.grassDeep);
+        ctx.fillStyle = baseGrad;
+        ctx.fillRect(0, 0, width, height);
+
+        // Soft organic grass shade patches
+        for (const patch of data.grassPatches) {
+            ctx.save();
+            ctx.translate(patch.x, patch.y);
+            ctx.rotate(patch.rotation);
+            ctx.fillStyle = patch.tone === 'dark' ? colors.grassDark : colors.grassLight;
+            ctx.globalAlpha = patch.tone === 'dark' ? 0.48 : 0.32;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, patch.rx, patch.ry, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        // Natural organic earth clearings scattered on the flanking grounds
+        for (const dirt of data.dirtPatches) {
+            ctx.save();
+            ctx.translate(dirt.x, dirt.y);
+
+            ctx.fillStyle = colors.dirtPatchEdge;
+            ctx.globalAlpha = 0.45;
+            for (const blob of dirt.blobs) {
+                ctx.save();
+                ctx.translate(blob.dx, blob.dy);
+                ctx.rotate(blob.rotation);
+                ctx.beginPath();
+                ctx.ellipse(0, 0, blob.rx + 5, blob.ry + 4, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            ctx.fillStyle = colors.dirtPatch;
+            ctx.globalAlpha = 0.58;
+            for (const blob of dirt.blobs) {
+                ctx.save();
+                ctx.translate(blob.dx, blob.dy);
+                ctx.rotate(blob.rotation);
+                ctx.beginPath();
+                ctx.ellipse(0, 0, blob.rx, blob.ry, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            ctx.restore();
+        }
+
+        // Subtle grass tufts
+        ctx.save();
+        ctx.strokeStyle = colors.grassTuft;
+        ctx.lineWidth = 1.2;
+        ctx.lineCap = 'round';
+        for (const tuft of data.grassTufts) {
+            const s = tuft.scale;
+            ctx.beginPath();
+            ctx.moveTo(tuft.x, tuft.y);
+            ctx.lineTo(tuft.x - 3 * s + tuft.tilt * 3, tuft.y - 5 * s);
+            ctx.moveTo(tuft.x, tuft.y);
+            ctx.lineTo(tuft.x + tuft.tilt * 2, tuft.y - 6 * s);
+            ctx.moveTo(tuft.x, tuft.y);
+            ctx.lineTo(tuft.x + 3.5 * s + tuft.tilt * 3, tuft.y - 4.5 * s);
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+
+    /**
+     * Renders the vertical main dirt road, worn shoulders, boundaries, speckles, and tire tracks.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {object} config
+     * @param {object} data
+     */
+    function paintMainRoad(ctx, config, data) {
+        const height = config.CANVAS_HEIGHT;
+        const road = config.TERRAIN.ROAD;
+
+        // Earth shoulder / gravel verge
+        ctx.fillStyle = road.shoulderColor;
+        ctx.fillRect(
+            road.x - road.shoulderWidth,
+            0,
+            road.width + road.shoulderWidth * 2,
+            height
+        );
+
+        // Main packed dirt road bed with subtle crowned center lighting
+        const roadGrad = ctx.createLinearGradient(road.x, 0, road.x + road.width, 0);
+        roadGrad.addColorStop(0, '#4f422e');
+        roadGrad.addColorStop(0.22, road.surfaceBase);
+        roadGrad.addColorStop(0.5, road.surfaceCenter);
+        roadGrad.addColorStop(0.78, road.surfaceBase);
+        roadGrad.addColorStop(1, '#4f422e');
+        ctx.fillStyle = roadGrad;
+        ctx.fillRect(road.x, 0, road.width, height);
+
+        // Clear road boundaries
+        ctx.save();
+        ctx.strokeStyle = road.borderColor;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(road.x, 0);
+        ctx.lineTo(road.x, height);
+        ctx.moveTo(road.x + road.width, 0);
+        ctx.lineTo(road.x + road.width, height);
+        ctx.stroke();
+
+        // Subtle outer shoulder edge definition
+        ctx.strokeStyle = 'rgba(28, 24, 17, 0.55)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([12, 8]);
+        ctx.beginPath();
+        ctx.moveTo(road.x - road.shoulderWidth + 2, 0);
+        ctx.lineTo(road.x - road.shoulderWidth + 2, height);
+        ctx.moveTo(road.x + road.width + road.shoulderWidth - 2, 0);
+        ctx.lineTo(road.x + road.width + road.shoulderWidth - 2, height);
+        ctx.stroke();
+        ctx.restore();
+
+        // Dual armored tread/tire tracks running vertically down the main road
+        const trackOffsets = [
+            road.x + 40,
+            road.x + 62,
+            road.x + road.width - 62,
+            road.x + road.width - 40
+        ];
+
+        ctx.save();
+        for (const baseX of trackOffsets) {
+            ctx.strokeStyle = road.trackColor;
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            for (let y = 0; y <= height; y += 20) {
+                const sway = Math.sin(y * 0.018) * 2.2;
+                if (y === 0) {
+                    ctx.moveTo(baseX + sway, y);
+                } else {
+                    ctx.lineTo(baseX + sway, y);
+                }
+            }
+            ctx.stroke();
+
+            // Subtle tread rib marks inside tracks
+            ctx.strokeStyle = road.trackHighlight;
+            ctx.lineWidth = 2;
+            ctx.setLineDash([4, 7]);
+            ctx.beginPath();
+            for (let y = 0; y <= height; y += 20) {
+                const sway = Math.sin(y * 0.018) * 2.2;
+                if (y === 0) {
+                    ctx.moveTo(baseX + sway, y);
+                } else {
+                    ctx.lineTo(baseX + sway, y);
+                }
+            }
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+        ctx.restore();
+
+        // Fine road grit and pebble speckles
+        for (const speck of data.roadSpeckles) {
+            ctx.fillStyle = speck.light
+                ? `rgba(155, 138, 108, ${speck.alpha})`
+                : `rgba(45, 36, 24, ${speck.alpha})`;
+            ctx.fillRect(speck.x, speck.y, speck.size, speck.size);
+        }
+    }
+
+    /**
+     * Renders decorative stones, edge rock outcrops, and top-down foliage bushes.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {object} config
+     * @param {object} data
+     */
+    function paintEnvironmentalDetails(ctx, config, data) {
+        const colors = config.TERRAIN.COLORS;
+
+        // Small scattered stones
+        for (const stone of data.stones) {
+            ctx.save();
+            ctx.translate(stone.x, stone.y);
+            ctx.rotate(stone.rotation);
+
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+            ctx.beginPath();
+            ctx.ellipse(1.5, 1.5, stone.radius, stone.radius * stone.aspect, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = stone.shade === 'mid' ? colors.stoneMid : colors.stoneDark;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, stone.radius, stone.radius * stone.aspect, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        // Outer-edge decorative rock outcrops
+        for (const cluster of data.rockClusters) {
+            const s = cluster.scale;
+            ctx.save();
+            ctx.translate(cluster.x, cluster.y);
+
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+            ctx.beginPath();
+            ctx.ellipse(3 * s, 4 * s, 16 * s, 11 * s, 0.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = colors.stoneDark;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 14 * s, 10 * s, 0.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = colors.stoneMid;
+            ctx.beginPath();
+            ctx.ellipse(-3 * s, -2 * s, 9 * s, 6.5 * s, -0.3, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = colors.stoneLight;
+            ctx.beginPath();
+            ctx.ellipse(-5 * s, -3 * s, 4 * s, 2.5 * s, -0.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        // Layered bushes along outer left/right perimeters
+        for (const bush of data.bushes) {
+            ctx.save();
+            ctx.translate(bush.x, bush.y);
+
+            // Ground shadow
+            ctx.fillStyle = colors.bushShadow;
+            ctx.beginPath();
+            ctx.arc(3, 4, bush.r * 1.05, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Outer foliage lobes
+            ctx.fillStyle = colors.bushOuter;
+            ctx.beginPath();
+            ctx.arc(0, 0, bush.r, 0, Math.PI * 2);
+            for (const lobe of bush.lobes) {
+                ctx.moveTo(lobe.dx + lobe.r, lobe.dy);
+                ctx.arc(lobe.dx, lobe.dy, lobe.r, 0, Math.PI * 2);
+            }
+            ctx.fill();
+
+            // Mid canopy
+            ctx.fillStyle = colors.bushMid;
+            ctx.beginPath();
+            ctx.arc(-1.5, -1.5, bush.r * 0.72, 0, Math.PI * 2);
+            for (const lobe of bush.lobes) {
+                ctx.moveTo(lobe.dx * 0.7 + lobe.r * 0.65, lobe.dy * 0.7);
+                ctx.arc(lobe.dx * 0.7, lobe.dy * 0.7, lobe.r * 0.65, 0, Math.PI * 2);
+            }
+            ctx.fill();
+
+            // Top foliage highlight
+            ctx.fillStyle = colors.bushHighlight;
+            ctx.beginPath();
+            ctx.arc(-bush.r * 0.22, -bush.r * 0.24, bush.r * 0.38, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+    }
+
+    /**
+     * Renders subtle tactical grid, border frame, and military yellow road/start-zone markings.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {object} config
+     */
+    function paintMilitaryMarkings(ctx, config) {
+        const width = config.CANVAS_WIDTH;
+        const height = config.CANVAS_HEIGHT;
+        const colors = config.BACKGROUND_COLORS;
+        const tColors = config.TERRAIN.COLORS;
+        const road = config.TERRAIN.ROAD;
+        const start = config.TERRAIN.START_ZONE;
+        const cellSize = config.LOOP.GRID_CELL_SIZE;
+
+        // Subtle tactical map grid overlay
+        if (config.DEFAULT_SETTINGS.showGrid) {
+            ctx.save();
+            ctx.lineWidth = 1;
+            for (let x = cellSize, col = 1; x < width; x += cellSize, col += 1) {
+                ctx.strokeStyle = col % 4 === 0 ? colors.gridMajor : colors.gridLine;
+                ctx.beginPath();
+                ctx.moveTo(x + 0.5, 0);
+                ctx.lineTo(x + 0.5, height);
+                ctx.stroke();
+            }
+            for (let y = cellSize, row = 1; y < height; y += cellSize, row += 1) {
+                ctx.strokeStyle = row % 4 === 0 ? colors.gridMajor : colors.gridLine;
+                ctx.beginPath();
+                ctx.moveTo(0, y + 0.5);
+                ctx.lineTo(width, y + 0.5);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        // Military yellow dashed centerline markers along upper/middle road (subtle, keeps road clear)
+        ctx.save();
+        ctx.strokeStyle = tColors.markingYellowSoft;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([14, 18]);
+        ctx.beginPath();
+        ctx.moveTo(road.x + road.width / 2, 24);
+        ctx.lineTo(road.x + road.width / 2, start.y - 22);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // North exit threshold bars
+        ctx.fillStyle = tColors.markingYellowSoft;
+        ctx.fillRect(road.x + 16, 18, 28, 4);
+        ctx.fillRect(road.x + road.width - 44, 18, 28, 4);
+
+        // Clear Starting Staging Zone on lower road
+        ctx.fillStyle = 'rgba(20, 23, 20, 0.18)';
+        ctx.fillRect(start.x, start.y, start.width, start.height);
+
+        ctx.strokeStyle = tColors.markingYellow;
+        ctx.lineWidth = 2;
+        const bLen = 14;
+        const corners = [
+            [start.x, start.y, 1, 1],
+            [start.x + start.width, start.y, -1, 1],
+            [start.x, start.y + start.height, 1, -1],
+            [start.x + start.width, start.y + start.height, -1, -1]
+        ];
+        for (const [cx, cy, dx, dy] of corners) {
+            ctx.beginPath();
+            ctx.moveTo(cx, cy + dy * bLen);
+            ctx.lineTo(cx, cy);
+            ctx.lineTo(cx + dx * bLen, cy);
+            ctx.stroke();
+        }
+
+        // Forward direction chevron inside start zone
+        const centerX = start.x + start.width / 2;
+        const chevronY = start.y + 26;
+        ctx.strokeStyle = tColors.markingYellow;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(centerX - 12, chevronY + 8);
+        ctx.lineTo(centerX, chevronY);
+        ctx.lineTo(centerX + 12, chevronY + 8);
+        ctx.stroke();
+
+        ctx.fillStyle = tColors.markingYellow;
+        ctx.font = 'bold 10px Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('START ZONE', centerX, start.y + start.height - 15);
+
+        // Subtle battlefield perimeter frame
+        ctx.strokeStyle = 'rgba(74, 92, 66, 0.65)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(8, 8, width - 16, height - 16);
+        ctx.restore();
+    }
+
+    /**
+     * Builds and caches the complete static battlefield onto an offscreen canvas once.
+     * @param {object} config
+     * @returns {{ cacheCanvas: HTMLCanvasElement, data: object }}
+     */
+    function buildTerrainCache(config) {
+        const cacheCanvas = document.createElement('canvas');
+        cacheCanvas.width = config.CANVAS_WIDTH;
+        cacheCanvas.height = config.CANVAS_HEIGHT;
+
+        const cacheCtx = cacheCanvas.getContext('2d');
+        const data = generateBattlefieldData(config);
+
+        paintGrassTerrain(cacheCtx, config, data);
+        paintMainRoad(cacheCtx, config, data);
+        paintEnvironmentalDetails(cacheCtx, config, data);
+        paintMilitaryMarkings(cacheCtx, config);
+
+        return { cacheCanvas, data };
+    }
+
+    /**
+     * Updates core loop timing and telemetry.
      * @param {number} deltaTime - Clamped elapsed seconds since the previous frame.
      */
     function update(deltaTime) {
@@ -97,90 +681,7 @@
     }
 
     /**
-     * Draws the dark military tactical grid onto the battlefield canvas.
-     * @param {CanvasRenderingContext2D} ctx
-     * @param {number} width
-     * @param {number} height
-     * @param {object} colors
-     * @param {number} cellSize
-     */
-    function drawBattlefieldGrid(ctx, width, height, colors, cellSize) {
-        ctx.save();
-        ctx.lineWidth = 1;
-
-        for (let x = cellSize, col = 1; x < width; x += cellSize, col += 1) {
-            ctx.strokeStyle = col % 4 === 0 ? colors.gridMajor : colors.gridLine;
-            ctx.beginPath();
-            ctx.moveTo(x + 0.5, 0);
-            ctx.lineTo(x + 0.5, height);
-            ctx.stroke();
-        }
-
-        for (let y = cellSize, row = 1; y < height; y += cellSize, row += 1) {
-            ctx.strokeStyle = row % 4 === 0 ? colors.gridMajor : colors.gridLine;
-            ctx.beginPath();
-            ctx.moveTo(0, y + 0.5);
-            ctx.lineTo(width, y + 0.5);
-            ctx.stroke();
-        }
-
-        ctx.restore();
-    }
-
-    /**
-     * Draws corner tactical brackets and battlefield zone markers as a clean placeholder.
-     * @param {CanvasRenderingContext2D} ctx
-     * @param {number} width
-     * @param {number} height
-     * @param {object} colors
-     */
-    function drawBattlefieldFrame(ctx, width, height, colors) {
-        const margin = 18;
-        const bracketLen = 22;
-
-        ctx.save();
-
-        // Outer tactical perimeter
-        ctx.strokeStyle = colors.border;
-        ctx.lineWidth = 2;
-        ctx.strokeRect(margin, margin, width - margin * 2, height - margin * 2);
-
-        // Inner armored zone placeholder
-        const zoneWidth = 520;
-        const zoneHeight = 220;
-        const zoneX = (width - zoneWidth) / 2;
-        const zoneY = (height - zoneHeight) / 2;
-
-        ctx.fillStyle = colors.sectorTint;
-        ctx.fillRect(zoneX, zoneY, zoneWidth, zoneHeight);
-
-        ctx.strokeStyle = 'rgba(212, 167, 44, 0.25)';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(zoneX, zoneY, zoneWidth, zoneHeight);
-
-        // Amber corner brackets around the center sector
-        ctx.strokeStyle = colors.accent;
-        ctx.lineWidth = 2;
-        const corners = [
-            [zoneX, zoneY, 1, 1],
-            [zoneX + zoneWidth, zoneY, -1, 1],
-            [zoneX, zoneY + zoneHeight, 1, -1],
-            [zoneX + zoneWidth, zoneY + zoneHeight, -1, -1]
-        ];
-
-        for (const [cx, cy, dx, dy] of corners) {
-            ctx.beginPath();
-            ctx.moveTo(cx, cy + dy * bracketLen);
-            ctx.lineTo(cx, cy);
-            ctx.lineTo(cx + dx * bracketLen, cy);
-            ctx.stroke();
-        }
-
-        ctx.restore();
-    }
-
-    /**
-     * Renders the current battlefield frame cleanly without flicker.
+     * Renders the cached battlefield terrain and lightweight corner telemetry without flicker.
      * @param {CanvasRenderingContext2D} ctx
      */
     function render(ctx) {
@@ -190,68 +691,41 @@
             BACKGROUND_COLORS,
             GAME_TITLE,
             GAME_ID,
-            TOTAL_LEVELS,
-            PHASE_LABEL,
             LOOP
         } = GAME_CONFIG;
 
-        // Clear the previous frame before painting the current frame.
         ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
-        // Military battlefield background
-        const bgGradient = ctx.createRadialGradient(
-            CANVAS_WIDTH / 2,
-            CANVAS_HEIGHT / 2,
-            40,
-            CANVAS_WIDTH / 2,
-            CANVAS_HEIGHT / 2,
-            CANVAS_WIDTH * 0.65
-        );
-        bgGradient.addColorStop(0, BACKGROUND_COLORS.primary);
-        bgGradient.addColorStop(1, BACKGROUND_COLORS.secondary);
-        ctx.fillStyle = bgGradient;
-        ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-
-        if (GAME_CONFIG.DEFAULT_SETTINGS.showGrid) {
-            drawBattlefieldGrid(ctx, CANVAS_WIDTH, CANVAS_HEIGHT, BACKGROUND_COLORS, LOOP.GRID_CELL_SIZE);
+        if (loopState.terrainCache) {
+            ctx.drawImage(loopState.terrainCache, 0, 0);
         }
 
-        drawBattlefieldFrame(ctx, CANVAS_WIDTH, CANVAS_HEIGHT, BACKGROUND_COLORS);
-
-        // Header and title telemetry inside the canvas
+        // Compact non-intrusive corner badges preserving open battlefield visibility
         ctx.save();
-        ctx.textAlign = 'center';
+        ctx.font = 'bold 11px Consolas, monospace';
         ctx.textBaseline = 'middle';
 
+        // Top-left sector badge
+        ctx.fillStyle = 'rgba(20, 23, 20, 0.72)';
+        ctx.fillRect(16, 16, 224, 24);
+        ctx.strokeStyle = 'rgba(74, 92, 66, 0.75)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(16, 16, 224, 24);
+
         ctx.fillStyle = BACKGROUND_COLORS.accent;
-        ctx.font = 'bold 13px Consolas, monospace';
-        ctx.fillText(`${PHASE_LABEL} // ${GAME_ID}`, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 52);
+        ctx.textAlign = 'left';
+        ctx.fillText(`${GAME_TITLE} // ${GAME_ID} TERRAIN`, 25, 28);
 
-        ctx.fillStyle = BACKGROUND_COLORS.textPrimary;
-        ctx.font = 'bold 42px "Segoe UI", Arial, sans-serif';
-        ctx.fillText(GAME_TITLE, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 6);
-
-        ctx.fillStyle = BACKGROUND_COLORS.textMuted;
-        ctx.font = '14px Consolas, monospace';
-        ctx.fillText(
-            `BATTLEFIELD STANDBY | ${CANVAS_WIDTH}x${CANVAS_HEIGHT} | ${TOTAL_LEVELS} SECTORS PLANNED`,
-            CANVAS_WIDTH / 2,
-            CANVAS_HEIGHT / 2 + 40
-        );
-
-        // Subtle live loop heartbeat indicator (proves continuous rendering without distracting)
-        const statusText = `LOOP ACTIVE  |  FPS: ${loopState.fps || LOOP.TARGET_FPS}  |  FRAME: ${loopState.frameCount}`;
-        ctx.font = '12px Consolas, monospace';
-        const statusWidth = ctx.measureText(statusText).width;
-        const pulseAlpha = (0.45 + 0.45 * Math.sin(loopState.elapsedTime * 3)).toFixed(3);
-
-        ctx.fillStyle = `rgba(212, 167, 44, ${pulseAlpha})`;
-        ctx.beginPath();
-        ctx.arc(CANVAS_WIDTH / 2 - statusWidth / 2 - 12, CANVAS_HEIGHT / 2 + 74, 4, 0, Math.PI * 2);
-        ctx.fill();
+        // Top-right loop telemetry badge
+        const fpsValue = loopState.fps || LOOP.TARGET_FPS;
+        ctx.fillStyle = 'rgba(20, 23, 20, 0.72)';
+        ctx.fillRect(CANVAS_WIDTH - 146, 16, 130, 24);
+        ctx.strokeStyle = 'rgba(74, 92, 66, 0.75)';
+        ctx.strokeRect(CANVAS_WIDTH - 146, 16, 130, 24);
 
         ctx.fillStyle = BACKGROUND_COLORS.textMuted;
-        ctx.fillText(statusText, CANVAS_WIDTH / 2 + 6, CANVAS_HEIGHT / 2 + 74);
+        ctx.textAlign = 'right';
+        ctx.fillText(`FPS ${fpsValue} | F:${loopState.frameCount}`, CANVAS_WIDTH - 24, 28);
 
         ctx.restore();
     }
@@ -333,6 +807,11 @@
             window.tankTrialGame = game;
         }
 
+        // Generate and cache static battlefield terrain once before starting the loop.
+        const terrain = buildTerrainCache(GAME_CONFIG);
+        loopState.terrainCache = terrain.cacheCanvas;
+        loopState.terrainData = terrain.data;
+
         // Expose clean loop controls and read-only telemetry for inspection and later phases.
         window.tankTrialLoop = {
             start: startGameLoop,
@@ -344,7 +823,17 @@
                 deltaTime: loopState.deltaTime,
                 fps: loopState.fps,
                 canvasWidth: loopState.canvas.width,
-                canvasHeight: loopState.canvas.height
+                canvasHeight: loopState.canvas.height,
+                terrainCached: Boolean(loopState.terrainCache),
+                terrainCounts: loopState.terrainData ? {
+                    grassPatches: loopState.terrainData.grassPatches.length,
+                    dirtPatches: loopState.terrainData.dirtPatches.length,
+                    grassTufts: loopState.terrainData.grassTufts.length,
+                    stones: loopState.terrainData.stones.length,
+                    roadSpeckles: loopState.terrainData.roadSpeckles.length,
+                    bushes: loopState.terrainData.bushes.length,
+                    rockClusters: loopState.terrainData.rockClusters.length
+                } : null
             })
         };
 
