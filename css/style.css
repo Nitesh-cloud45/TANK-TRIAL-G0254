@@ -1,0 +1,189 @@
+/* TANK TRIAL (G0254) - Military Battlefield Theme */
+
+:root {
+    --bg-charcoal: #141714;
+    --bg-olive-dark: #1d261b;
+    --bg-olive-mid: #2b3827;
+    --panel-charcoal: #1b1f1b;
+    --border-olive: #4a5c42;
+    --border-steel: #3b423b;
+    --accent-amber: #d4a72c;
+    --accent-khaki: #b8c2a6;
+    --text-primary: #e6eadf;
+    --text-muted: #9aa692;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+html,
+body {
+    min-height: 100%;
+}
+
+body {
+    font-family: "Segoe UI", "Roboto", "Trebuchet MS", Arial, sans-serif;
+    color: var(--text-primary);
+    background-color: var(--bg-charcoal);
+    background-image:
+        radial-gradient(circle at 50% 25%, rgba(43, 56, 39, 0.55) 0%, rgba(20, 23, 20, 0.95) 75%),
+        repeating-linear-gradient(
+            0deg,
+            rgba(255, 255, 255, 0.015) 0px,
+            rgba(255, 255, 255, 0.015) 1px,
+            transparent 1px,
+            transparent 40px
+        ),
+        repeating-linear-gradient(
+            90deg,
+            rgba(255, 255, 255, 0.015) 0px,
+            rgba(255, 255, 255, 0.015) 1px,
+            transparent 1px,
+            transparent 40px
+        );
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 20px 16px;
+}
+
+.page-wrapper {
+    width: 100%;
+    max-width: 960px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+}
+
+.game-header {
+    width: 100%;
+    text-align: center;
+    padding: 14px 20px;
+    background: linear-gradient(180deg, rgba(35, 44, 33, 0.92), rgba(24, 28, 24, 0.95));
+    border: 1px solid var(--border-olive);
+    border-top: 3px solid var(--accent-amber);
+    border-radius: 6px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.title-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.game-title {
+    font-size: clamp(1.6rem, 3.2vw, 2.3rem);
+    font-weight: 800;
+    letter-spacing: 0.16em;
+    color: var(--text-primary);
+    text-transform: uppercase;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+}
+
+.game-id-badge,
+.status-badge {
+    font-family: "Consolas", "Courier New", monospace;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    padding: 4px 10px;
+    border-radius: 3px;
+    text-transform: uppercase;
+}
+
+.game-id-badge {
+    background-color: rgba(212, 167, 44, 0.14);
+    color: var(--accent-amber);
+    border: 1px solid rgba(212, 167, 44, 0.45);
+}
+
+.status-badge {
+    background-color: rgba(74, 92, 66, 0.28);
+    color: var(--accent-khaki);
+    border: 1px solid var(--border-olive);
+}
+
+.game-subtitle {
+    margin-top: 6px;
+    font-size: 0.88rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+.battlefield-stage {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.canvas-frame {
+    position: relative;
+    width: 100%;
+    max-width: 926px;
+    padding: 10px;
+    background: linear-gradient(145deg, #272d26, #181c18);
+    border: 2px solid var(--border-olive);
+    border-radius: 8px;
+    box-shadow:
+        0 14px 36px rgba(0, 0, 0, 0.65),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+
+#gameCanvas {
+    display: block;
+    width: 100%;
+    max-width: 900px;
+    height: auto;
+    aspect-ratio: 900 / 600;
+    margin: 0 auto;
+    background-color: #1f291c;
+    border: 1px solid var(--border-steel);
+    border-radius: 3px;
+}
+
+.game-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 10px;
+    font-family: "Consolas", "Courier New", monospace;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    letter-spacing: 0.06em;
+    padding: 6px 12px;
+}
+
+.game-footer .separator {
+    color: var(--border-olive);
+}
+
+@media (max-width: 640px) {
+    body {
+        padding: 12px 10px;
+    }
+
+    .game-header {
+        padding: 12px 14px;
+    }
+
+    .canvas-frame {
+        padding: 6px;
+    }
+
+    .game-footer {
+        font-size: 0.72rem;
+        gap: 6px;
+    }
+}

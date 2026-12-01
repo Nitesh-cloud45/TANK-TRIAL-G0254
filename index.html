@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="TANK TRIAL (G0254) - 2D HTML5 Canvas tactical tank game">
+    <title>TANK TRIAL | G0254</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="page-wrapper">
+        <header class="game-header">
+            <div class="title-row">
+                <span class="game-id-badge" aria-label="Game Identification">ID: G0254</span>
+                <h1 class="game-title">TANK TRIAL</h1>
+                <span class="status-badge">PHASE 1 // READY</span>
+            </div>
+            <p class="game-subtitle">2D Tactical Armored Trial &mdash; 5 Sectors</p>
+        </header>
+
+        <main class="battlefield-stage">
+            <div class="canvas-frame">
+                <canvas id="gameCanvas" width="900" height="600">
+                    Your browser does not support the HTML5 Canvas element.
+                </canvas>
+            </div>
+        </main>
+
+        <footer class="game-footer">
+            <span>TANK TRIAL (G0254)</span>
+            <span class="separator">|</span>
+            <span>900 &times; 600 Canvas</span>
+            <span class="separator">|</span>
+            <span>HTML5 &bull; CSS3 &bull; JavaScript</span>
+        </footer>
+    </div>
+
+    <!-- Configuration & Core Modules -->
+    <script src="js/config.js" defer></script>
+    <script src="js/input.js" defer></script>
+    <script src="js/tank.js" defer></script>
+    <script src="js/collision.js" defer></script>
+    <script src="js/checkpoints.js" defer></script>
+    <script src="js/hazards.js" defer></script>
+    <script src="js/levels.js" defer></script>
+    <script src="js/hud.js" defer></script>
+    <script src="js/ui.js" defer></script>
+    <script src="js/game.js" defer></script>
+    <script src="js/main.js" defer></script>
+</body>
+</html>
