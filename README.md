@@ -1,6 +1,8 @@
-# TANK TRIAL (G0254)
+# TANK TRIAL G0254
 
-A browser-based 2D HTML5 Canvas tank game in which players navigate a tank through target checkpoints across **5 playable levels** while avoiding battlefield hazards.
+**[PLAY TANK TRIAL](https://nitesh-cloud45.github.io/TANK-TRIAL-G0254/)**
+
+A five-sector 2D tank combat and obstacle-navigation game built with HTML5 Canvas and JavaScript. Navigate through target checkpoints while avoiding battlefield hazards.
 
 ## Technology Stack
 
