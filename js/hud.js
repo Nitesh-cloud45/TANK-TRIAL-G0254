@@ -1,6 +1,6 @@
 /**
  * TANK TRIAL (G0254)
- * Phase 10: Tactical Heads-Up Display (HUD) inside the battlefield canvas.
+ * Phase 10 & 11: Tactical Heads-Up Display (HUD) with player health bar, level, timer, and status.
  */
 
 (function (globalScope) {
@@ -19,7 +19,7 @@
     }
 
     /**
-     * Renders compact tactical HUD status badges without cluttering the battlefield.
+     * Renders compact tactical HUD status badges and health bar without cluttering the battlefield.
      */
     class HUD {
         /**
@@ -38,7 +38,7 @@
         }
 
         /**
-         * Draws top-left level/timer telemetry and top-right status/FPS telemetry.
+         * Draws top-left mission telemetry and top-right player health bar + status/FPS telemetry.
          * @param {CanvasRenderingContext2D} ctx
          * @param {object} telemetry
          */
@@ -52,31 +52,73 @@
             const levelText = `LVL ${telemetry.level}/${telemetry.totalLevels}`;
             const timeText = `TIME ${formatTimer(telemetry.levelTimer)}`;
             const enemyText = `ENEMIES ${telemetry.enemyCount}`;
-            const statusText = telemetry.state === 'LEVEL_FAILED' ? 'FAILED' : 'ACTIVE';
+            const statusText = telemetry.state === 'LEVEL_FAILED'
+                ? 'FAILED'
+                : telemetry.state === 'LEVEL_COMPLETED'
+                    ? 'CLEARED'
+                    : 'ACTIVE';
             const fpsValue = telemetry.fps || this.config.LOOP.TARGET_FPS || 60;
+
+            const maxHealth = Math.max(1, telemetry.maxHealth || 100);
+            const health = Math.max(0, Math.min(maxHealth, telemetry.health ?? maxHealth));
+            const healthPct = health / maxHealth;
+            const healthColor = healthPct > 0.55
+                ? '#3ecf5e'
+                : healthPct > 0.28
+                    ? '#f0b429'
+                    : '#e84848';
 
             ctx.save();
             ctx.font = 'bold 11px Consolas, monospace';
             ctx.textBaseline = 'middle';
 
             // Top-left mission HUD badge
-            ctx.fillStyle = 'rgba(20, 23, 20, 0.78)';
-            ctx.fillRect(14, 14, 316, 24);
-            ctx.strokeStyle = 'rgba(74, 92, 66, 0.8)';
+            ctx.fillStyle = 'rgba(20, 23, 20, 0.80)';
+            ctx.fillRect(14, 14, 304, 24);
+            ctx.strokeStyle = 'rgba(74, 92, 66, 0.82)';
             ctx.lineWidth = 1;
-            ctx.strokeRect(14, 14, 316, 24);
+            ctx.strokeRect(14, 14, 304, 24);
 
             ctx.fillStyle = colors.accent || '#d4a72c';
             ctx.textAlign = 'left';
-            ctx.fillText(`${this.config.GAME_ID} | ${levelText} | ${timeText} | ${enemyText}`, 23, 26);
+            ctx.fillText(`${this.config.GAME_ID} | ${levelText} | ${timeText} | ${enemyText}`, 22, 26);
 
-            // Top-right status + FPS badge
-            ctx.fillStyle = 'rgba(20, 23, 20, 0.78)';
-            ctx.fillRect(width - 216, 14, 202, 24);
-            ctx.strokeStyle = telemetry.state === 'LEVEL_FAILED' ? '#e24a3b' : 'rgba(74, 92, 66, 0.8)';
-            ctx.strokeRect(width - 216, 14, 202, 24);
+            // Top-right Player Health Bar + Status + FPS panel
+            const rightBoxW = 326;
+            const rightBoxX = width - rightBoxW - 14;
+            ctx.fillStyle = 'rgba(20, 23, 20, 0.80)';
+            ctx.fillRect(rightBoxX, 14, rightBoxW, 24);
+            ctx.strokeStyle = telemetry.state === 'LEVEL_FAILED'
+                ? '#e24a3b'
+                : telemetry.state === 'LEVEL_COMPLETED'
+                    ? '#3ecf5e'
+                    : 'rgba(74, 92, 66, 0.82)';
+            ctx.strokeRect(rightBoxX, 14, rightBoxW, 24);
 
-            ctx.fillStyle = telemetry.state === 'LEVEL_FAILED' ? '#e24a3b' : (colors.textMuted || '#9aa692');
+            // Health label & bar inside right HUD panel
+            ctx.fillStyle = colors.textPrimary || '#e6eadf';
+            ctx.textAlign = 'left';
+            ctx.fillText(`HP ${Math.ceil(health)}`, rightBoxX + 9, 26);
+
+            const barX = rightBoxX + 58;
+            const barY = 20;
+            const barW = 86;
+            const barH = 11;
+            ctx.fillStyle = '#121512';
+            ctx.fillRect(barX, barY, barW, barH);
+            if (healthPct > 0) {
+                ctx.fillStyle = healthColor;
+                ctx.fillRect(barX + 1, barY + 1, Math.max(2, (barW - 2) * healthPct), barH - 2);
+            }
+            ctx.strokeStyle = 'rgba(184, 194, 166, 0.35)';
+            ctx.strokeRect(barX, barY, barW, barH);
+
+            // Status & FPS telemetry
+            ctx.fillStyle = telemetry.state === 'LEVEL_FAILED'
+                ? '#e24a3b'
+                : telemetry.state === 'LEVEL_COMPLETED'
+                    ? '#3ecf5e'
+                    : (colors.textMuted || '#9aa692');
             ctx.textAlign = 'right';
             ctx.fillText(`${statusText} | FPS ${fpsValue} | F:${telemetry.frameCount}`, width - 22, 26);
 

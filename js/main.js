@@ -890,6 +890,8 @@
                 gameState: loopState.game ? loopState.game.state : 'PLAYING',
                 level: loopState.game ? loopState.game.levels.currentLevel : 1,
                 levelTimer: loopState.game ? Number(loopState.game.levelTimer.toFixed(2)) : 0,
+                finishZone: loopState.game ? loopState.game.checkpoints.finishZone : null,
+                finishCrossed: loopState.game ? loopState.game.checkpoints.finishCrossed : false,
                 obstacleCount: loopState.collision && typeof loopState.collision.getObstacles === 'function'
                     ? loopState.collision.getObstacles().length
                     : 0,
@@ -910,7 +912,8 @@
                         y: Number(e.y.toFixed(2)),
                         angle: Number(e.angle.toFixed(3)),
                         aiState: e.aiState,
-                        hasLineOfSight: e.hasLineOfSight
+                        hasLineOfSight: e.hasLineOfSight,
+                        attackCooldown: Number((e.attackCooldown || 0).toFixed(2))
                     }))
                     : [],
                 inputState: loopState.input ? loopState.input.getControlState() : null,
@@ -922,7 +925,10 @@
                     angle: loopState.tank.angle,
                     turretAngle: loopState.tank.turretAngle,
                     velocity: loopState.tank.velocity,
-                    angularVelocity: loopState.tank.angularVelocity
+                    angularVelocity: loopState.tank.angularVelocity,
+                    health: loopState.tank.health,
+                    maxHealth: loopState.tank.maxHealth,
+                    damageFlashTimer: Number((loopState.tank.damageFlashTimer || 0).toFixed(2))
                 } : null,
                 terrainCounts: loopState.terrainData ? {
                     grassPatches: loopState.terrainData.grassPatches.length,

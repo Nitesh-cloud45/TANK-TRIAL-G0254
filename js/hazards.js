@@ -196,6 +196,8 @@
             this.explosionRing.x = x;
             this.explosionRing.y = y;
             this.explosionRing.age = 0;
+            this.explosionRing.duration = 0.65;
+            this.explosionRing.maxRadius = 56;
 
             const palette = ['#ffeb7a', '#ff9b3d', '#e8483c', '#544a42'];
             for (let i = 0; i < this.particles.length; i += 1) {
@@ -210,6 +212,36 @@
                 p.radius = 3.5 + (i % 4) * 1.6;
                 p.age = 0;
                 p.life = 0.42 + (i % 4) * 0.1;
+                p.color = palette[i % palette.length];
+            }
+        }
+
+        /**
+         * Triggers a compact non-lethal hit impact spark burst at (x, y).
+         * @param {number} x
+         * @param {number} y
+         */
+        triggerImpact(x, y) {
+            this.explosionRing.active = true;
+            this.explosionRing.x = x;
+            this.explosionRing.y = y;
+            this.explosionRing.age = 0;
+            this.explosionRing.duration = 0.32;
+            this.explosionRing.maxRadius = 26;
+
+            const palette = ['#ffeb7a', '#ff9b3d', '#e8483c'];
+            for (let i = 0; i < 12; i += 1) {
+                const p = this.particles[i];
+                const angle = (Math.PI * 2 * i) / 12 + (i % 2) * 0.18;
+                const speed = 45 + (i % 4) * 24;
+                p.active = true;
+                p.x = x;
+                p.y = y;
+                p.vx = Math.cos(angle) * speed;
+                p.vy = Math.sin(angle) * speed;
+                p.radius = 2.4 + (i % 3) * 1.1;
+                p.age = 0;
+                p.life = 0.26 + (i % 3) * 0.06;
                 p.color = palette[i % palette.length];
             }
         }

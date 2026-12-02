@@ -390,6 +390,7 @@
             // Health state preserved from Phase 1
             this.health = config.INITIAL_PLAYER_HEALTH;
             this.maxHealth = config.INITIAL_PLAYER_HEALTH;
+            this.damageFlashTimer = 0;
 
             // Visual configuration kept separate from coordinates
             this.colors = tankCfg.COLORS || {};
@@ -408,6 +409,29 @@
             this.velocity = 0;
             this.angularVelocity = 0;
             this.health = this.maxHealth;
+            this.damageFlashTimer = 0;
+        }
+
+        /**
+         * Applies damage to the player tank, clamping health at 0 and triggering a flash.
+         * @param {number} amount
+         * @returns {number} Remaining health.
+         */
+        takeDamage(amount) {
+            if (typeof amount !== 'number' || amount <= 0) {
+                return this.health;
+            }
+            this.health = Math.max(0, this.health - amount);
+            this.damageFlashTimer = 0.25;
+            return this.health;
+        }
+
+        /**
+         * Returns true when player tank health has reached zero.
+         * @returns {boolean}
+         */
+        isDestroyed() {
+            return this.health <= 0;
         }
 
         /**
@@ -417,7 +441,15 @@
          * @param {InputManager} input - Active input manager instance.
          */
         update(deltaTime, input) {
-            if (!input || typeof deltaTime !== 'number' || deltaTime <= 0) {
+            if (typeof deltaTime !== 'number' || deltaTime <= 0) {
+                return;
+            }
+
+            if (this.damageFlashTimer > 0) {
+                this.damageFlashTimer = Math.max(0, this.damageFlashTimer - deltaTime);
+            }
+
+            if (!input) {
                 return;
             }
 
@@ -548,6 +580,14 @@
             drawTankHull(ctx, this.height, this.width, this.colors);
             drawTankTurret(ctx, this.turretAngle, this.colors);
 
+            // Short red/amber impact flash overlay when damaged
+            if (this.damageFlashTimer > 0) {
+                const flashAlpha = Math.min(0.6, (this.damageFlashTimer / 0.25) * 0.55);
+                ctx.fillStyle = `rgba(232, 64, 52, ${flashAlpha.toFixed(3)})`;
+                traceRoundedRect(ctx, -this.height / 2, -this.width / 2, this.height, this.width, 5);
+                ctx.fill();
+            }
+
             ctx.restore();
         }
     }
@@ -593,6 +633,12 @@
             this.suspicionToPursuitTime = aiCfg.SUSPICION_TO_PURSUIT_TIME ?? 0.45;
             this.lostSightGraceTime = aiCfg.LOST_SIGHT_GRACE_TIME ?? 1.4;
 
+            this.attackRange = enemyCfg.attackRange ?? aiCfg.ATTACK_RANGE ?? 98;
+            this.attackDamage = enemyCfg.attackDamage ?? aiCfg.ATTACK_DAMAGE ?? 25;
+            this.attackCooldownDuration = enemyCfg.attackCooldown ?? aiCfg.ATTACK_COOLDOWN ?? 1.1;
+            this.attackFovRadians = enemyCfg.attackFovRadians ?? aiCfg.ATTACK_FOV_RADIANS ?? 0.7;
+            this.standoffDistance = aiCfg.STANDOFF_DISTANCE ?? 56;
+
             this.reset();
         }
 
@@ -614,6 +660,10 @@
             this.lastSeenX = this.x;
             this.lastSeenY = this.y;
             this.hasLineOfSight = false;
+            this.attackCooldown = 0;
+            this.muzzleFlashTimer = 0;
+            this.lastAttackTargetX = this.x;
+            this.lastAttackTargetY = this.y;
         }
 
         /**
@@ -703,6 +753,52 @@
         }
 
         /**
+         * Attempts a close-range cannon blast attack against the player tank when in range,
+         * aimed within attack FOV, cooldown elapsed, and line of sight is unobstructed by static obstacles.
+         * @param {Tank} playerTank
+         * @param {CollisionSystem} collision
+         * @param {Array<object>} staticObstacles
+         * @returns {{ attacked: boolean, damage: number, hitX: number, hitY: number } | null}
+         */
+        tryAttackPlayer(playerTank, collision, staticObstacles) {
+            if (!playerTank || this.attackCooldown > 0) {
+                return null;
+            }
+
+            const dx = playerTank.x - this.x;
+            const dy = playerTank.y - this.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist > this.attackRange) {
+                return null;
+            }
+
+            const angleToPlayer = Math.atan2(dy, dx);
+            const aimDiff = Math.abs(normalizeAngle(angleToPlayer - this.angle));
+            if (aimDiff > this.attackFovRadians * 0.5 && dist > this.standoffDistance + 8) {
+                return null;
+            }
+
+            const clearLOS = collision && typeof collision.hasLineOfSight === 'function'
+                ? collision.hasLineOfSight(this.x, this.y, playerTank.x, playerTank.y, staticObstacles)
+                : true;
+            if (!clearLOS) {
+                return null;
+            }
+
+            this.attackCooldown = this.attackCooldownDuration;
+            this.muzzleFlashTimer = 0.2;
+            this.lastAttackTargetX = playerTank.x;
+            this.lastAttackTargetY = playerTank.y;
+
+            return {
+                attacked: true,
+                damage: this.attackDamage,
+                hitX: playerTank.x,
+                hitY: playerTank.y
+            };
+        }
+
+        /**
          * Updates AI state transitions (PATROL -> SUSPICIOUS -> PURSUIT), movement, and collision avoidance.
          * @param {number} deltaTime
          * @param {Tank} playerTank
@@ -712,6 +808,13 @@
         update(deltaTime, playerTank, collision, staticObstacles) {
             if (!playerTank || typeof deltaTime !== 'number' || deltaTime <= 0) {
                 return;
+            }
+
+            if (this.attackCooldown > 0) {
+                this.attackCooldown = Math.max(0, this.attackCooldown - deltaTime);
+            }
+            if (this.muzzleFlashTimer > 0) {
+                this.muzzleFlashTimer = Math.max(0, this.muzzleFlashTimer - deltaTime);
             }
 
             const STATES = this.aiConfig.STATES || {
@@ -788,7 +891,7 @@
                 // Drive forward once roughly aligned with target (or slow-turn when close)
                 const alignFactor = Math.abs(remainingDiff) < Math.PI * 0.45 ? 1 : 0.25;
                 // Maintain a clean standoff distance in pursuit so enemies don't overlap player awkwardly
-                const shouldAdvance = this.aiState !== STATES.PURSUIT || distToTarget > 46;
+                const shouldAdvance = this.aiState !== STATES.PURSUIT || distToTarget > this.standoffDistance;
 
                 if (shouldAdvance) {
                     this.velocity = moveSpeed * alignFactor;
@@ -904,6 +1007,26 @@
             ctx.beginPath();
             ctx.arc(this.x, badgeY, 6.5, 0, Math.PI * 2);
             ctx.stroke();
+
+            // Visible muzzle blast & tracer flash during close-range attack
+            if (this.muzzleFlashTimer > 0) {
+                const muzzleX = this.x + Math.cos(this.angle) * this.cannonTipOffset;
+                const muzzleY = this.y + Math.sin(this.angle) * this.cannonTipOffset;
+                const alpha = Math.min(1, this.muzzleFlashTimer / 0.2);
+
+                ctx.strokeStyle = `rgba(255, 210, 96, ${(alpha * 0.85).toFixed(3)})`;
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.moveTo(muzzleX, muzzleY);
+                ctx.lineTo(this.lastAttackTargetX, this.lastAttackTargetY);
+                ctx.stroke();
+
+                ctx.fillStyle = `rgba(255, 168, 56, ${alpha.toFixed(3)})`;
+                ctx.beginPath();
+                ctx.arc(muzzleX, muzzleY, 7, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
             ctx.restore();
         }
     }

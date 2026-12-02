@@ -1,6 +1,6 @@
 /**
  * TANK TRIAL (G0254)
- * Core game coordinator: manages level loading, state transitions, obstacles, enemy AI, and retry flow.
+ * Core game coordinator: manages level loading, finish line, enemy damage, player health, and retry flow.
  */
 
 (function (globalScope) {
@@ -31,7 +31,7 @@
             this.input = new InputManager(config);
             this.tank = new Tank(config);
             this.collision = new CollisionSystem(config);
-            this.checkpoints = new CheckpointManager();
+            this.checkpoints = new CheckpointManager(config);
             this.hazards = new HazardManager(config);
             this.levels = new LevelManager(config.TOTAL_LEVELS, config);
             this.hud = new HUD(config);
@@ -64,6 +64,7 @@
                 this.hud.init();
                 this.ui.init();
                 this.ui.setRetryHandler(() => this.retryCurrentLevel());
+                this.ui.setNextLevelHandler(() => this.nextLevel());
                 this.initialized = true;
             }
 
@@ -71,11 +72,15 @@
         }
 
         /**
-         * Applies the currently loaded level blueprint to player, obstacles, hazards, enemies, and UI.
+         * Applies the currently loaded level blueprint to player, finish zone, obstacles, enemies, and UI.
          */
         loadActiveLevel() {
             const levelData = this.levels.getCurrentLevelData() || this.levels.loadLevel(1);
-            const STATES = this.config.GAME_STATES || { PLAYING: 'PLAYING', LEVEL_FAILED: 'LEVEL_FAILED' };
+            const STATES = this.config.GAME_STATES || {
+                PLAYING: 'PLAYING',
+                LEVEL_FAILED: 'LEVEL_FAILED',
+                LEVEL_COMPLETED: 'LEVEL_COMPLETED'
+            };
 
             this.tank.reset();
             if (levelData.playerStart) {
@@ -86,18 +91,18 @@
 
             this.hazards.loadFromLevel(levelData);
             this.collision.setObstacles(this.hazards.staticObstacles);
+            this.checkpoints.loadFromLevel(levelData);
 
             this.enemies = Array.isArray(levelData.enemies) && typeof EnemyTank === 'function'
                 ? levelData.enemies.map((cfg) => new EnemyTank(cfg, this.config))
                 : [];
 
-            this.checkpoints.init();
             this.input.clearKeys();
 
             this.levelTimer = 0;
             this.failureReason = '';
             this.state = STATES.PLAYING;
-            this.ui.hideMissionFailed();
+            this.ui.hideAllOverlays();
         }
 
         /**
@@ -110,7 +115,16 @@
         }
 
         /**
-         * Retries ONLY the current level, resetting player, obstacles, enemies, checkpoints, timer, and controls.
+         * Advances to the next playable level when available.
+         */
+        nextLevel() {
+            if (this.levels.currentLevel < this.levels.totalLevels) {
+                this.loadLevel(this.levels.currentLevel + 1);
+            }
+        }
+
+        /**
+         * Retries ONLY the current level, resetting player, health, obstacles, enemies, finish line, timer, and controls.
          */
         retryCurrentLevel() {
             this.levels.resetCurrentLevel();
@@ -124,8 +138,12 @@
          * @param {number} impactY
          */
         triggerMissionFailed(reason, impactX, impactY) {
-            const STATES = this.config.GAME_STATES || { PLAYING: 'PLAYING', LEVEL_FAILED: 'LEVEL_FAILED' };
-            if (this.state === STATES.LEVEL_FAILED) {
+            const STATES = this.config.GAME_STATES || {
+                PLAYING: 'PLAYING',
+                LEVEL_FAILED: 'LEVEL_FAILED',
+                LEVEL_COMPLETED: 'LEVEL_COMPLETED'
+            };
+            if (this.state !== STATES.PLAYING) {
                 return;
             }
 
@@ -144,14 +162,47 @@
         }
 
         /**
+         * Transitions cleanly into LEVEL_COMPLETED once, stopping timers, enemies, and controls.
+         */
+        triggerMissionCompleted() {
+            const STATES = this.config.GAME_STATES || {
+                PLAYING: 'PLAYING',
+                LEVEL_FAILED: 'LEVEL_FAILED',
+                LEVEL_COMPLETED: 'LEVEL_COMPLETED'
+            };
+            if (this.state !== STATES.PLAYING) {
+                return;
+            }
+
+            this.state = STATES.LEVEL_COMPLETED;
+            this.tank.velocity = 0;
+            this.tank.angularVelocity = 0;
+            this.input.clearKeys();
+            this.checkpoints.markFinishCrossed();
+
+            this.ui.showMissionCompleted({
+                level: this.levels.currentLevel,
+                totalLevels: this.levels.totalLevels,
+                completionTime: this.levelTimer,
+                hasNextLevel: this.levels.currentLevel < this.levels.totalLevels
+            });
+        }
+
+        /**
          * Advances simulation state for one frame using clamped deltaTime.
          * @param {number} deltaTime
          */
         update(deltaTime) {
-            const STATES = this.config.GAME_STATES || { PLAYING: 'PLAYING', LEVEL_FAILED: 'LEVEL_FAILED' };
+            const STATES = this.config.GAME_STATES || {
+                PLAYING: 'PLAYING',
+                LEVEL_FAILED: 'LEVEL_FAILED',
+                LEVEL_COMPLETED: 'LEVEL_COMPLETED'
+            };
+
+            this.checkpoints.update(deltaTime);
 
             if (this.state !== STATES.PLAYING) {
-                // Keep explosion animation advancing while player movement and patrol hazards freeze.
+                // Keep explosion/impact particles advancing while player, timer, hazards, and enemies freeze.
                 this.hazards.update(deltaTime, false);
                 return;
             }
@@ -178,6 +229,7 @@
                     const hitX = (this.tank.x + (mover.cx ?? mover.x)) * 0.5;
                     const hitY = (this.tank.y + (mover.cy ?? mover.y)) * 0.5;
                     const reason = HAZARD_LABELS[mover.kind] || 'Hit moving battlefield threat.';
+                    this.tank.health = 0;
                     this.triggerMissionFailed(reason, hitX, hitY);
                     return;
                 }
@@ -201,27 +253,54 @@
                 const impactX = (this.tank.x + dangerCenterX) * 0.5;
                 const impactY = (this.tank.y + dangerCenterY) * 0.5;
                 const reason = HAZARD_LABELS[hitDanger.kind] || 'Destroyed by dangerous obstacle.';
+                this.tank.health = 0;
                 this.triggerMissionFailed(reason, impactX, impactY);
                 return;
             }
 
-            // 6. Update enemy tank AI (Patrol, Suspicion/Detection with LOS, Pursuit)
+            // 6. Check finish line completion before enemy post-tick
+            if (this.checkpoints.checkFinishLine(this.tank, this.collision)) {
+                this.triggerMissionCompleted();
+                return;
+            }
+
+            // 7. Update enemy tank AI and close-range attacks with cooldown & LOS check
             for (let i = 0; i < this.enemies.length; i += 1) {
-                this.enemies[i].update(
+                const enemy = this.enemies[i];
+                enemy.update(
                     deltaTime,
                     this.tank,
                     this.collision,
                     this.hazards.staticObstacles
                 );
+
+                const attack = enemy.tryAttackPlayer(
+                    this.tank,
+                    this.collision,
+                    this.hazards.staticObstacles
+                );
+                if (attack && attack.attacked) {
+                    this.tank.takeDamage(attack.damage);
+                    this.hazards.triggerImpact(attack.hitX, attack.hitY);
+                    if (this.tank.isDestroyed()) {
+                        this.triggerMissionFailed(
+                            'Tank armor destroyed by enemy attack.',
+                            this.tank.x,
+                            this.tank.y
+                        );
+                        return;
+                    }
+                }
             }
         }
 
         /**
-         * Renders obstacles, enemy tanks, player tank, explosions, and HUD onto the canvas.
+         * Renders finish line, obstacles, enemy tanks, player tank, explosions, and HUD onto the canvas.
          * @param {CanvasRenderingContext2D} ctx
          * @param {{ fps: number, frameCount: number }} loopTelemetry
          */
         render(ctx, loopTelemetry) {
+            this.checkpoints.render(ctx);
             this.hazards.renderObstacles(ctx);
 
             for (let i = 0; i < this.enemies.length; i += 1) {
@@ -236,6 +315,8 @@
                 totalLevels: this.levels.totalLevels,
                 levelTimer: this.levelTimer,
                 enemyCount: this.enemies.length,
+                health: this.tank.health,
+                maxHealth: this.tank.maxHealth,
                 state: this.state,
                 fps: loopTelemetry ? loopTelemetry.fps : 60,
                 frameCount: loopTelemetry ? loopTelemetry.frameCount : 0
