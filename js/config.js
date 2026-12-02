@@ -6,7 +6,7 @@
 const GAME_CONFIG = Object.freeze({
     GAME_TITLE: 'TANK TRIAL',
     GAME_ID: 'G0254',
-    PHASE_LABEL: 'PHASE 10 // OBSTACLES & ENEMY AI',
+    PHASE_LABEL: 'PHASE 11 // FINISH, DAMAGE & COMPLETION',
 
     CANVAS_WIDTH: 900,
     CANVAS_HEIGHT: 600,
@@ -189,6 +189,11 @@ const GAME_CONFIG = Object.freeze({
         DEFAULT_FOV_RADIANS: Math.PI * 0.56,
         SUSPICION_TO_PURSUIT_TIME: 0.45,
         LOST_SIGHT_GRACE_TIME: 1.4,
+        ATTACK_RANGE: 98,
+        ATTACK_DAMAGE: 25,
+        ATTACK_COOLDOWN: 1.1,
+        ATTACK_FOV_RADIANS: 0.7,
+        STANDOFF_DISTANCE: 56,
         COLORS: Object.freeze({
             shadow: 'rgba(10, 14, 9, 0.42)',
             trackBase: '#1b1d1b',
@@ -208,7 +213,8 @@ const GAME_CONFIG = Object.freeze({
 
     GAME_STATES: Object.freeze({
         PLAYING: 'PLAYING',
-        LEVEL_FAILED: 'LEVEL_FAILED'
+        LEVEL_FAILED: 'LEVEL_FAILED',
+        LEVEL_COMPLETED: 'LEVEL_COMPLETED'
     }),
 
     LEVELS: Object.freeze([
@@ -216,6 +222,7 @@ const GAME_CONFIG = Object.freeze({
             levelNumber: 1,
             name: 'SECTOR 01 // OUTPOST APPROACH',
             playerStart: Object.freeze({ x: 450, y: 536, angle: -Math.PI / 2 }),
+            finishZone: Object.freeze({ x: 376, y: 42, width: 148, height: 34 }),
             staticObstacles: Object.freeze([
                 Object.freeze({ id: 'l1-concrete-w', type: 'rect', kind: 'concrete', x: 185, y: 270, width: 96, height: 34 }),
                 Object.freeze({ id: 'l1-container-e', type: 'rect', kind: 'container', x: 615, y: 210, width: 96, height: 34 }),
@@ -293,6 +300,7 @@ const GAME_CONFIG = Object.freeze({
             levelNumber: 2,
             name: 'SECTOR 02 // MINEFIELD CORRIDOR',
             playerStart: Object.freeze({ x: 450, y: 536, angle: -Math.PI / 2 }),
+            finishZone: Object.freeze({ x: 376, y: 42, width: 148, height: 34 }),
             staticObstacles: Object.freeze([
                 Object.freeze({ id: 'l2-concrete-1', type: 'rect', kind: 'concrete', x: 250, y: 340, width: 100, height: 32 }),
                 Object.freeze({ id: 'l2-container-1', type: 'rect', kind: 'container', x: 550, y: 340, width: 100, height: 32 }),
@@ -320,6 +328,7 @@ const GAME_CONFIG = Object.freeze({
             levelNumber: 3,
             name: 'SECTOR 03 // CONVOY INTERCEPT',
             playerStart: Object.freeze({ x: 450, y: 536, angle: -Math.PI / 2 }),
+            finishZone: Object.freeze({ x: 376, y: 42, width: 148, height: 34 }),
             staticObstacles: Object.freeze([
                 Object.freeze({ id: 'l3-container-w', type: 'rect', kind: 'container', x: 170, y: 255, width: 92, height: 38 }),
                 Object.freeze({ id: 'l3-container-e', type: 'rect', kind: 'container', x: 638, y: 255, width: 92, height: 38 }),
@@ -351,6 +360,7 @@ const GAME_CONFIG = Object.freeze({
             levelNumber: 4,
             name: 'SECTOR 04 // ARMORED GAUNTLET',
             playerStart: Object.freeze({ x: 450, y: 536, angle: -Math.PI / 2 }),
+            finishZone: Object.freeze({ x: 376, y: 42, width: 148, height: 34 }),
             staticObstacles: Object.freeze([
                 Object.freeze({ id: 'l4-concrete-1', type: 'rect', kind: 'concrete', x: 200, y: 385, width: 96, height: 34 }),
                 Object.freeze({ id: 'l4-concrete-2', type: 'rect', kind: 'concrete', x: 604, y: 385, width: 96, height: 34 }),
@@ -383,6 +393,7 @@ const GAME_CONFIG = Object.freeze({
             levelNumber: 5,
             name: 'SECTOR 05 // IRON CITADEL',
             playerStart: Object.freeze({ x: 450, y: 536, angle: -Math.PI / 2 }),
+            finishZone: Object.freeze({ x: 376, y: 42, width: 148, height: 34 }),
             staticObstacles: Object.freeze([
                 Object.freeze({ id: 'l5-concrete-1', type: 'rect', kind: 'concrete', x: 220, y: 390, width: 92, height: 32 }),
                 Object.freeze({ id: 'l5-concrete-2', type: 'rect', kind: 'concrete', x: 588, y: 390, width: 92, height: 32 }),

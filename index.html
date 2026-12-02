@@ -75,6 +75,44 @@
             box-shadow: 0 16px 40px rgba(0, 0, 0, 0.75);
         }
 
+        .mission-card.is-success {
+            border-color: #3ecf5e;
+        }
+
+        .mission-card.is-success .mission-tag {
+            color: #82f09b;
+        }
+
+        .mission-actions {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        .next-btn {
+            padding: 10px 22px;
+            font-family: "Consolas", "Courier New", monospace;
+            font-size: 0.88rem;
+            font-weight: 700;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            color: #102014;
+            background-color: #3ecf5e;
+            border: 1px solid #7cf296;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background-color 0.12s ease, transform 0.08s ease;
+        }
+
+        .next-btn:hover {
+            background-color: #54dd73;
+        }
+
+        .next-btn[hidden] {
+            display: none;
+        }
+
         .mission-tag {
             font-family: "Consolas", "Courier New", monospace;
             font-size: 0.76rem;
@@ -137,7 +175,7 @@
             <div class="title-row">
                 <span class="game-id-badge" aria-label="Game Identification">ID: G0254</span>
                 <h1 class="game-title">TANK TRIAL</h1>
-                <span class="status-badge">PHASE 10 // OBSTACLES &amp; AI</span>
+                <span class="status-badge">PHASE 11 // COMBAT &amp; FINISH</span>
             </div>
             <p class="game-subtitle">2D Tactical Armored Trial &mdash; 5 Sectors</p>
         </header>
@@ -154,6 +192,18 @@
                         <p id="missionFailedReason" class="mission-reason">Tank destroyed by battlefield hazard.</p>
                         <p id="missionFailedMeta" class="mission-meta">SECTOR 01 | TIME 00:00</p>
                         <button id="retryLevelBtn" type="button" class="retry-btn">RETRY LEVEL</button>
+                    </div>
+                </div>
+                <div id="missionCompletedOverlay" class="mission-overlay" role="dialog" aria-modal="true" aria-labelledby="missionCompletedTitle" hidden>
+                    <div class="mission-card is-success">
+                        <div class="mission-tag">TANK TRIAL // G0254</div>
+                        <h2 id="missionCompletedTitle" class="mission-title">MISSION COMPLETED</h2>
+                        <p id="missionCompletedTime" class="mission-reason">Completion Time: 00:00.0</p>
+                        <p id="missionCompletedMeta" class="mission-meta">SECTOR 01 CLEARED</p>
+                        <div class="mission-actions">
+                            <button id="nextLevelBtn" type="button" class="next-btn">NEXT LEVEL</button>
+                            <button id="retryCompletedBtn" type="button" class="retry-btn">RETRY LEVEL</button>
+                        </div>
                     </div>
                 </div>
             </div>

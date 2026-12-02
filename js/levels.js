@@ -76,6 +76,7 @@
                         y: this.config.TANK.START_Y,
                         angle: this.config.TANK.INITIAL_ROTATION
                     },
+                    finishZone: { x: 376, y: 42, width: 148, height: 34 },
                     staticObstacles: cloneItems(this.config.OBSTACLES ? this.config.OBSTACLES.LAYOUT : []),
                     dangerousObstacles: [],
                     movingObstacles: [],
@@ -88,6 +89,7 @@
                 levelNumber: blueprint.levelNumber,
                 name: blueprint.name,
                 playerStart: { ...blueprint.playerStart },
+                finishZone: blueprint.finishZone ? { ...blueprint.finishZone } : { x: 376, y: 42, width: 148, height: 34 },
                 staticObstacles: cloneItems(blueprint.staticObstacles),
                 dangerousObstacles: cloneItems(blueprint.dangerousObstacles),
                 movingObstacles: cloneItems(blueprint.movingObstacles),
