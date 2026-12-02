@@ -736,7 +736,11 @@
 
         updateInputDebugPanel();
 
-        // Future phases will apply tank movement, collision, checkpoints, and hazards here.
+        if (loopState.tank && loopState.input && typeof loopState.tank.update === 'function') {
+            loopState.tank.update(deltaTime, loopState.input);
+        }
+
+        // Future phases will handle collision, checkpoints, hazards, and level progression here.
     }
 
     /**
@@ -846,9 +850,9 @@
     }
 
     /**
-     * Application bootstrap on DOMContentLoaded.
+     * Application bootstrap on DOM readiness.
      */
-    window.addEventListener('DOMContentLoaded', () => {
+    function bootstrap() {
         if (typeof GAME_CONFIG === 'undefined') {
             console.error('GAME_CONFIG is not defined. Check js/config.js loading order.');
             showCanvasFallbackMessage('Configuration error: GAME_CONFIG missing.');
@@ -926,5 +930,11 @@
         // Render initial frame immediately and begin continuous animation loop.
         render(loopState.ctx);
         startGameLoop();
-    });
+    }
+
+    if (document.readyState === 'loading') {
+        window.addEventListener('DOMContentLoaded', bootstrap);
+    } else {
+        bootstrap();
+    }
 })();

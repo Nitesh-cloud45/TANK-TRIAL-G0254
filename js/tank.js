@@ -305,6 +305,21 @@
     }
 
     /**
+     * Normalizes an angle in radians to the [-PI, PI] range.
+     * @param {number} angle
+     * @returns {number}
+     */
+    function normalizeAngle(angle) {
+        let normalized = angle % (Math.PI * 2);
+        if (normalized > Math.PI) {
+            normalized -= Math.PI * 2;
+        } else if (normalized < -Math.PI) {
+            normalized += Math.PI * 2;
+        }
+        return normalized;
+    }
+
+    /**
      * Player Tank entity encapsulating state, configuration, and rendering entry point.
      */
     class Tank {
@@ -348,6 +363,46 @@
             this.angle = tankCfg.INITIAL_ROTATION ?? -Math.PI / 2;
             this.turretAngle = tankCfg.INITIAL_TURRET_ANGLE ?? 0;
             this.health = this.maxHealth;
+        }
+
+        /**
+         * Updates tank orientation and position using delta-time physics and keyboard input.
+         * @param {number} deltaTime - Clamped frame elapsed seconds.
+         * @param {InputManager} input - Active input manager instance.
+         */
+        update(deltaTime, input) {
+            if (!input || typeof deltaTime !== 'number' || deltaTime <= 0) {
+                return;
+            }
+
+            const controls = typeof input.getControlState === 'function'
+                ? input.getControlState()
+                : {
+                    forward: input.isActionActive('FORWARD'),
+                    backward: input.isActionActive('BACKWARD'),
+                    turnLeft: input.isActionActive('TURN_LEFT'),
+                    turnRight: input.isActionActive('TURN_RIGHT')
+                };
+
+            const turnDirection = (controls.turnRight ? 1 : 0) - (controls.turnLeft ? 1 : 0);
+            const moveDirection = (controls.forward ? 1 : 0) - (controls.backward ? 1 : 0);
+
+            const angularDelta = turnDirection * this.rotationSpeed * deltaTime;
+            // Midpoint angle integration keeps curved motion consistent across frame rates.
+            const moveAngle = this.angle + angularDelta * 0.5;
+
+            if (angularDelta !== 0) {
+                this.angle = normalizeAngle(this.angle + angularDelta);
+            }
+
+            if (moveDirection !== 0) {
+                const dirX = Math.cos(moveAngle);
+                const dirY = Math.sin(moveAngle);
+                const distance = moveDirection * this.speed * deltaTime;
+
+                this.x += dirX * distance;
+                this.y += dirY * distance;
+            }
         }
 
         /**
