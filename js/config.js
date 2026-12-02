@@ -6,7 +6,7 @@
 const GAME_CONFIG = Object.freeze({
     GAME_TITLE: 'TANK TRIAL',
     GAME_ID: 'G0254',
-    PHASE_LABEL: 'PHASE 12 // LEVEL 2 & CHECKPOINTS',
+    PHASE_LABEL: 'PHASE 13 // CHECKPOINT RESPAWN',
 
     CANVAS_WIDTH: 900,
     CANVAS_HEIGHT: 600,
@@ -222,6 +222,30 @@ const GAME_CONFIG = Object.freeze({
             levelNumber: 1,
             name: 'SECTOR 01 // OUTPOST APPROACH',
             playerStart: Object.freeze({ x: 450, y: 536, angle: -Math.PI / 2 }),
+            checkpoints: Object.freeze([
+                Object.freeze({
+                    id: 'l1-cp-1',
+                    x: 450,
+                    y: 395,
+                    radius: 30,
+                    label: 'CP-1',
+                    respawnX: 450,
+                    respawnY: 395,
+                    respawnAngle: -Math.PI / 2,
+                    activated: false
+                }),
+                Object.freeze({
+                    id: 'l1-cp-2',
+                    x: 450,
+                    y: 132,
+                    radius: 30,
+                    label: 'CP-2',
+                    respawnX: 450,
+                    respawnY: 132,
+                    respawnAngle: -Math.PI / 2,
+                    activated: false
+                })
+            ]),
             finishZone: Object.freeze({ x: 376, y: 42, width: 148, height: 34 }),
             staticObstacles: Object.freeze([
                 Object.freeze({ id: 'l1-concrete-w', type: 'rect', kind: 'concrete', x: 185, y: 270, width: 96, height: 34 }),
@@ -310,9 +334,39 @@ const GAME_CONFIG = Object.freeze({
             ]),
             playerStart: Object.freeze({ x: 140, y: 534, angle: -Math.PI / 2 }),
             checkpoints: Object.freeze([
-                Object.freeze({ id: 'l2-cp-1', x: 140, y: 175, radius: 30, label: 'CP-1' }),
-                Object.freeze({ id: 'l2-cp-2', x: 455, y: 305, radius: 30, label: 'CP-2' }),
-                Object.freeze({ id: 'l2-cp-3', x: 765, y: 240, radius: 30, label: 'CP-3' })
+                Object.freeze({
+                    id: 'l2-cp-1',
+                    x: 140,
+                    y: 175,
+                    radius: 30,
+                    label: 'CP-1',
+                    respawnX: 140,
+                    respawnY: 175,
+                    respawnAngle: Math.PI / 2,
+                    activated: false
+                }),
+                Object.freeze({
+                    id: 'l2-cp-2',
+                    x: 455,
+                    y: 305,
+                    radius: 30,
+                    label: 'CP-2',
+                    respawnX: 455,
+                    respawnY: 305,
+                    respawnAngle: 0,
+                    activated: false
+                }),
+                Object.freeze({
+                    id: 'l2-cp-3',
+                    x: 765,
+                    y: 240,
+                    radius: 30,
+                    label: 'CP-3',
+                    respawnX: 765,
+                    respawnY: 240,
+                    respawnAngle: -Math.PI / 2,
+                    activated: false
+                })
             ]),
             finishZone: Object.freeze({ x: 690, y: 44, width: 148, height: 34 }),
             staticObstacles: Object.freeze([

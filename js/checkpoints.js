@@ -17,10 +17,15 @@
             this.config = config;
             this.checkpoints = [];
             this.nextCheckpointIndex = 0;
+            this.latestActivatedCheckpoint = null;
             this.finishZone = null;
             this.finishCrossed = false;
             this.finishFlashTimer = 0;
             this.pulseTimer = 0;
+            this.statusMessage = '';
+            this.statusTone = 'checkpoint';
+            this.statusTimer = 0;
+            this.lastActivationMessage = '';
         }
 
         /**
@@ -29,10 +34,15 @@
         init() {
             this.checkpoints = [];
             this.nextCheckpointIndex = 0;
+            this.latestActivatedCheckpoint = null;
             this.finishZone = null;
             this.finishCrossed = false;
             this.finishFlashTimer = 0;
             this.pulseTimer = 0;
+            this.statusMessage = '';
+            this.statusTone = 'checkpoint';
+            this.statusTimer = 0;
+            this.lastActivationMessage = '';
         }
 
         /**
@@ -55,6 +65,10 @@
                 };
             }
 
+            const defaultAngle = levelData.playerStart && typeof levelData.playerStart.angle === 'number'
+                ? levelData.playerStart.angle
+                : -Math.PI / 2;
+
             if (Array.isArray(levelData.checkpoints)) {
                 this.checkpoints = levelData.checkpoints.map((cp, index) => ({
                     id: cp.id || `cp-${index + 1}`,
@@ -63,10 +77,56 @@
                     y: cp.y,
                     radius: cp.radius ?? 30,
                     label: cp.label || `CP-${index + 1}`,
-                    reached: false,
+                    respawnX: cp.respawnX ?? cp.x,
+                    respawnY: cp.respawnY ?? cp.y,
+                    respawnAngle: typeof cp.respawnAngle === 'number' ? cp.respawnAngle : defaultAngle,
+                    activated: Boolean(cp.activated),
+                    reached: Boolean(cp.activated),
                     flashTimer: 0
                 }));
             }
+        }
+
+        /**
+         * Displays a transient status banner for checkpoint activation or respawn events.
+         * @param {string} message
+         * @param {'checkpoint'|'respawn'|'unlock'} [tone]
+         * @param {number} [duration]
+         */
+        showStatusMessage(message, tone = 'checkpoint', duration = 2.4) {
+            this.statusMessage = message || '';
+            this.statusTone = tone;
+            this.statusTimer = Math.max(0, duration);
+        }
+
+        /**
+         * Returns the active respawn location: latest activated checkpoint or level playerStart fallback.
+         * @param {{ x: number, y: number, angle: number }} [defaultStart]
+         * @returns {{ x: number, y: number, angle: number, checkpointId: string | null, label: string }}
+         */
+        getRespawnPoint(defaultStart) {
+            if (this.latestActivatedCheckpoint) {
+                return {
+                    x: this.latestActivatedCheckpoint.respawnX,
+                    y: this.latestActivatedCheckpoint.respawnY,
+                    angle: this.latestActivatedCheckpoint.respawnAngle,
+                    checkpointId: this.latestActivatedCheckpoint.id,
+                    label: this.latestActivatedCheckpoint.label
+                };
+            }
+
+            const fallback = defaultStart || {
+                x: this.config.TANK.START_X,
+                y: this.config.TANK.START_Y,
+                angle: this.config.TANK.INITIAL_ROTATION
+            };
+            return {
+                x: fallback.x,
+                y: fallback.y,
+                angle: fallback.angle,
+                checkpointId: null,
+                label: 'START'
+            };
         }
 
         /**
@@ -80,19 +140,22 @@
 
         /**
          * Returns checkpoint progress telemetry.
-         * @returns {{ completed: number, total: number, nextLabel: string | null }}
+         * @returns {{ completed: number, total: number, nextLabel: string | null, latestCheckpointId: string | null, latestCheckpointLabel: string | null, lastActivationMessage: string }}
          */
         getProgress() {
             const nextCp = this.checkpoints[this.nextCheckpointIndex] || null;
             return {
                 completed: this.nextCheckpointIndex,
                 total: this.checkpoints.length,
-                nextLabel: nextCp ? nextCp.label : null
+                nextLabel: nextCp ? nextCp.label : null,
+                latestCheckpointId: this.latestActivatedCheckpoint ? this.latestActivatedCheckpoint.id : null,
+                latestCheckpointLabel: this.latestActivatedCheckpoint ? this.latestActivatedCheckpoint.label : null,
+                lastActivationMessage: this.lastActivationMessage
             };
         }
 
         /**
-         * Advances visual pulse and checkpoint capture flash timers.
+         * Advances visual pulse, notification banner, and checkpoint capture flash timers.
          * @param {number} deltaTime
          */
         update(deltaTime) {
@@ -103,6 +166,9 @@
             if (this.finishFlashTimer > 0) {
                 this.finishFlashTimer = Math.max(0, this.finishFlashTimer - deltaTime);
             }
+            if (this.statusTimer > 0) {
+                this.statusTimer = Math.max(0, this.statusTimer - deltaTime);
+            }
             for (let i = 0; i < this.checkpoints.length; i += 1) {
                 if (this.checkpoints[i].flashTimer > 0) {
                     this.checkpoints[i].flashTimer = Math.max(0, this.checkpoints[i].flashTimer - deltaTime);
@@ -111,10 +177,10 @@
         }
 
         /**
-         * Evaluates ONLY the currently active checkpoint so checkpoints must be reached in order.
+         * Evaluates ONLY the currently active checkpoint so checkpoints must be activated once in strict order.
          * @param {Tank} tank
          * @param {CollisionSystem} collision
-         * @returns {object | null} Newly reached checkpoint or null.
+         * @returns {object | null} Newly activated checkpoint or null.
          */
         updateCheckpoints(tank, collision) {
             if (!tank || !collision || this.areAllCheckpointsCompleted()) {
@@ -122,14 +188,24 @@
             }
 
             const activeCp = this.checkpoints[this.nextCheckpointIndex];
-            if (!activeCp || activeCp.reached) {
+            if (!activeCp || activeCp.activated || activeCp.reached) {
                 return null;
             }
 
             if (collision.checkTankObstacleCollision(tank, activeCp)) {
+                activeCp.activated = true;
                 activeCp.reached = true;
-                activeCp.flashTimer = 0.75;
+                activeCp.flashTimer = 1.1;
+                this.latestActivatedCheckpoint = activeCp;
                 this.nextCheckpointIndex += 1;
+
+                const nextCp = this.checkpoints[this.nextCheckpointIndex] || null;
+                const message = nextCp
+                    ? `${activeCp.label} ACTIVATED — NEXT: ${nextCp.label}`
+                    : `${activeCp.label} ACTIVATED — FINISH UNLOCKED`;
+                this.lastActivationMessage = message;
+                this.showStatusMessage(message, nextCp ? 'checkpoint' : 'unlock', 2.4);
+
                 return activeCp;
             }
 
