@@ -667,6 +667,10 @@
             };
 
             this.id = enemyCfg.id || 'enemy';
+            this.enemyType = ['SCOUT', 'GUARD', 'HEAVY'].includes(enemyCfg.enemyType)
+                ? enemyCfg.enemyType
+                : 'GUARD';
+            const typeCfg = (config && config.ENEMY_TYPES && config.ENEMY_TYPES[this.enemyType]) || {};
             this.width = enemyCfg.width ?? aiCfg.DEFAULT_WIDTH ?? 40;
             this.height = enemyCfg.height ?? aiCfg.DEFAULT_HEIGHT ?? 50;
             this.cannonTipOffset = 36;
@@ -677,19 +681,22 @@
                 : [{ x: enemyCfg.x ?? 450, y: enemyCfg.y ?? 100 }];
 
             this.initialAngle = enemyCfg.initialAngle ?? 0;
-            this.speed = enemyCfg.speed ?? aiCfg.DEFAULT_SPEED ?? 88;
+            this.speed = (enemyCfg.speed ?? aiCfg.DEFAULT_SPEED ?? 88) * (typeCfg.speedMultiplier ?? 1);
+            this.health = enemyCfg.health ?? typeCfg.health ?? 100;
+            this.maxHealth = this.health;
             this.pursuitSpeed = this.speed * (aiCfg.DEFAULT_PURSUIT_MULTIPLIER ?? 1.25);
             this.rotationSpeed = enemyCfg.rotationSpeed ?? aiCfg.DEFAULT_ROTATION_SPEED ?? 2.4;
 
-            this.detectionRange = enemyCfg.detectionRange ?? aiCfg.DEFAULT_DETECTION_RANGE ?? 210;
+            this.detectionRange = enemyCfg.detectionRange ?? typeCfg.detectionRange ?? aiCfg.DEFAULT_DETECTION_RANGE ?? 210;
             this.suspicionRange = enemyCfg.suspicionRange ?? aiCfg.DEFAULT_SUSPICION_RANGE ?? 260;
             this.fovRadians = enemyCfg.fovRadians ?? aiCfg.DEFAULT_FOV_RADIANS ?? (Math.PI * 0.56);
             this.suspicionToPursuitTime = aiCfg.SUSPICION_TO_PURSUIT_TIME ?? 0.45;
             this.lostSightGraceTime = aiCfg.LOST_SIGHT_GRACE_TIME ?? 1.4;
 
-            this.attackRange = enemyCfg.attackRange ?? aiCfg.ATTACK_RANGE ?? 98;
-            this.attackDamage = enemyCfg.attackDamage ?? aiCfg.ATTACK_DAMAGE ?? 25;
-            this.attackCooldownDuration = enemyCfg.attackCooldown ?? aiCfg.ATTACK_COOLDOWN ?? 1.1;
+            this.attackRange = enemyCfg.attackRange ?? typeCfg.attackRange ?? aiCfg.ATTACK_RANGE ?? 98;
+            this.attackDamage = enemyCfg.attackDamage ?? typeCfg.attackDamage ?? aiCfg.ATTACK_DAMAGE ?? 25;
+            this.attackCooldownDuration = enemyCfg.attackCooldown ?? typeCfg.attackCooldown ?? aiCfg.ATTACK_COOLDOWN ?? 1.1;
+            this.projectileSpeed = enemyCfg.projectileSpeed ?? typeCfg.projectileSpeed ?? 220;
             this.attackFovRadians = enemyCfg.attackFovRadians ?? aiCfg.ATTACK_FOV_RADIANS ?? 0.7;
             this.standoffDistance = aiCfg.STANDOFF_DISTANCE ?? 56;
 
@@ -880,7 +887,13 @@
                 attacked: true,
                 damage: this.attackDamage,
                 hitX: playerTank.x,
-                hitY: playerTank.y
+                hitY: playerTank.y,
+                enemyType: this.enemyType,
+                projectileSpeed: this.projectileSpeed,
+                originX: this.x + Math.cos(this.angle) * this.cannonTipOffset,
+                originY: this.y + Math.sin(this.angle) * this.cannonTipOffset,
+                targetX: playerTank.x,
+                targetY: playerTank.y
             };
         }
 

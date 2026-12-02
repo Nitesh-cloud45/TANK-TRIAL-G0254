@@ -49,7 +49,7 @@
 
             const width = this.config.CANVAS_WIDTH || 900;
             const colors = this.config.BACKGROUND_COLORS || {};
-            const levelText = `LVL ${telemetry.level}/${telemetry.totalLevels}`;
+            const levelText = `LVL ${telemetry.level}/${telemetry.totalLevels}${telemetry.levelName ? ' ' + telemetry.levelName.toUpperCase() : ''}`;
             const timeText = `TIME ${formatTimer(telemetry.levelTimer)}`;
             const enemyText = `ENEMIES ${telemetry.enemyCount}`;
             const hasCheckpoints = (telemetry.totalCheckpoints || 0) > 0;

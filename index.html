@@ -175,7 +175,7 @@
             <div class="title-row">
                 <span class="game-id-badge" aria-label="Game Identification">ID: G0254</span>
                 <h1 class="game-title">TANK TRIAL</h1>
-                <span class="status-badge">PHASE 13 // CHECKPOINT RESPAWN</span>
+                <span class="status-badge">FINAL CAMPAIGN BUILD</span>
             </div>
             <p class="game-subtitle">2D Tactical Armored Trial &mdash; 5 Sectors</p>
         </header>
@@ -185,6 +185,62 @@
                 <canvas id="gameCanvas" width="900" height="600">
                     Your browser does not support the HTML5 Canvas element.
                 </canvas>
+                <div id="mainMenuOverlay" class="game-overlay" role="dialog" aria-modal="true" aria-label="Main menu">
+                    <div class="menu-card">
+                        <div class="menu-kicker">G0254 // ARMOR COMMAND</div>
+                        <h2 class="menu-title">TANK TRIAL</h2>
+                        <div class="menu-actions">
+                            <button id="newGameBtn" class="menu-btn primary" type="button">New Game</button>
+                            <button id="continueBtn" class="menu-btn" type="button">Continue</button>
+                            <button id="levelSelectBtn" class="menu-btn" type="button">Level Select</button>
+                            <button id="settingsBtn" class="menu-btn" type="button">Settings</button>
+                            <button id="creditsBtn" class="menu-btn" type="button">Credits</button>
+                        </div>
+                        <p class="menu-footer">MISSION CONTROL // OFFLINE SYSTEM</p>
+                    </div>
+                </div>
+                <div id="levelSelectOverlay" class="game-overlay" role="dialog" aria-modal="true" aria-label="Level select" hidden>
+                    <div class="menu-card level-select-card">
+                        <div class="menu-kicker">CAMPAIGN // LEVEL SELECT</div>
+                        <h2 class="menu-title">SECTOR MAP</h2>
+                        <div id="levelSelectGrid" class="level-grid"></div>
+                        <button id="levelSelectBackBtn" class="menu-btn" type="button">Back</button>
+                    </div>
+                </div>
+                <div id="settingsOverlay" class="game-overlay" role="dialog" aria-modal="true" aria-label="Settings" hidden>
+                    <div class="menu-card settings-card">
+                        <div class="menu-kicker">SYSTEM // SETTINGS</div>
+                        <h2 class="menu-title">AUDIO & CONTROLS</h2>
+                        <label class="setting-row">Master Volume <input id="masterVolumeInput" type="range" min="0" max="100" value="80"></label>
+                        <label class="setting-row">Effects Volume <input id="effectsVolumeInput" type="range" min="0" max="100" value="90"></label>
+                        <label class="setting-row"><span>Mute</span><input id="muteToggle" type="checkbox"></label>
+                        <div class="controls-help">WASD / ARROWS: Move & turn &nbsp;|&nbsp; ESC: Pause &nbsp;|&nbsp; SPACE: Action</div>
+                        <div class="menu-actions horizontal-actions">
+                            <button id="settingsBackBtn" class="menu-btn" type="button">Back</button>
+                            <button id="resetProgressBtn" class="menu-btn danger" type="button">Reset Progress</button>
+                        </div>
+                    </div>
+                </div>
+                <div id="pauseOverlay" class="game-overlay" role="dialog" aria-modal="true" aria-label="Pause menu" hidden>
+                    <div class="menu-card compact-card">
+                        <div class="menu-kicker">MISSION // PAUSED</div>
+                        <h2 class="menu-title">PAUSE</h2>
+                        <div class="menu-actions">
+                            <button id="resumeBtn" class="menu-btn primary" type="button">Resume</button>
+                            <button id="restartLevelBtn" class="menu-btn" type="button">Restart Level</button>
+                            <button id="pauseSettingsBtn" class="menu-btn" type="button">Sound Settings</button>
+                            <button id="mainMenuBtn" class="menu-btn" type="button">Main Menu</button>
+                        </div>
+                    </div>
+                </div>
+                <div id="creditsOverlay" class="game-overlay" role="dialog" aria-modal="true" aria-label="Credits" hidden>
+                    <div class="menu-card compact-card">
+                        <div class="menu-kicker">TANK TRIAL // G0254</div>
+                        <h2 class="menu-title">CREDITS</h2>
+                        <p class="credits-copy">Campaign design and battlefield systems<br>Built with HTML5 Canvas, CSS and JavaScript</p>
+                        <button id="creditsBackBtn" class="menu-btn" type="button">Back</button>
+                    </div>
+                </div>
                 <div id="missionFailedOverlay" class="mission-overlay" role="dialog" aria-modal="true" aria-labelledby="missionFailedTitle" hidden>
                     <div class="mission-card">
                         <div class="mission-tag">TANK TRIAL // G0254</div>
@@ -233,6 +289,7 @@
 
     <!-- Configuration & Core Modules -->
     <script src="js/config.js" defer></script>
+    <script src="js/audio.js" defer></script>
     <script src="js/input.js" defer></script>
     <script src="js/tank.js" defer></script>
     <script src="js/collision.js" defer></script>

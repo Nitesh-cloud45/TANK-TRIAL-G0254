@@ -89,6 +89,8 @@
             this.currentLevelData = {
                 levelNumber: blueprint.levelNumber,
                 name: blueprint.name,
+                displayName: blueprint.displayName || blueprint.name,
+                difficulty: blueprint.difficulty || 'Standard',
                 terrainTheme: blueprint.terrainTheme || 'woodland_road',
                 seed: blueprint.seed || null,
                 startZone: blueprint.startZone ? { ...blueprint.startZone } : null,

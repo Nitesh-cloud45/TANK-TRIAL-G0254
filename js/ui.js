@@ -1,206 +1,261 @@
 /**
  * TANK TRIAL (G0254)
- * Phase 10 & 11: Mission Failed and Mission Completed UI overlays and controls.
+ * Menu, settings, save progress, pause, and mission overlay controller.
  */
-
 (function (globalScope) {
     'use strict';
 
-    /**
-     * Formats elapsed seconds as MM:SS.d for completion feedback.
-     * @param {number} seconds
-     * @returns {string}
-     */
+    const SAVE_KEY = 'tankTrialG0254ProgressV1';
+
     function formatPreciseTime(seconds) {
         const clamped = Math.max(0, seconds || 0);
         const mins = Math.floor(clamped / 60);
         const rem = clamped - mins * 60;
-        const wholeSecs = Math.floor(rem);
-        const tenths = Math.floor((rem - wholeSecs) * 10);
-        return `${String(mins).padStart(2, '0')}:${String(wholeSecs).padStart(2, '0')}.${tenths}`;
+        const secs = String(Math.floor(rem)).padStart(2, '0');
+        const tenths = Math.floor((rem - Math.floor(rem)) * 10);
+        return `${String(mins).padStart(2, '0')}:${secs}.${tenths}`;
     }
 
-    /**
-     * Manages DOM overlays for MISSION FAILED and MISSION COMPLETED screens.
-     */
     class UIController {
-        /**
-         * @param {object} [config]
-         */
         constructor(config = GAME_CONFIG) {
             this.config = config;
             this.initialized = false;
-
-            this.failedOverlay = null;
-            this.failedReasonEl = null;
-            this.failedMetaEl = null;
-            this.retryBtn = null;
-
-            this.completedOverlay = null;
-            this.completedTimeEl = null;
-            this.completedMetaEl = null;
-            this.nextLevelBtn = null;
-            this.retryCompletedBtn = null;
-
-            this.onRetryCallback = null;
-            this.onNextLevelCallback = null;
-
-            this.boundHandleRetryClick = this.handleRetryClick.bind(this);
-            this.boundHandleNextLevelClick = this.handleNextLevelClick.bind(this);
+            this.progress = this.loadProgress();
+            this.onNewGame = null;
+            this.onContinue = null;
+            this.onLoadLevel = null;
+            this.onRetry = null;
+            this.onNextLevel = null;
+            this.onResume = null;
+            this.onRestart = null;
+            this.onMainMenu = null;
+            this.onSettingsChange = null;
+            this.settingsFromPause = false;
         }
 
-        /**
-         * Caches DOM references and binds UI button listeners once.
-         */
         init() {
-            if (this.initialized) {
-                return;
-            }
-
-            this.failedOverlay = document.getElementById('missionFailedOverlay');
-            this.failedReasonEl = document.getElementById('missionFailedReason');
-            this.failedMetaEl = document.getElementById('missionFailedMeta');
-            this.retryBtn = document.getElementById('retryLevelBtn');
-
-            this.completedOverlay = document.getElementById('missionCompletedOverlay');
-            this.completedTimeEl = document.getElementById('missionCompletedTime');
-            this.completedMetaEl = document.getElementById('missionCompletedMeta');
-            this.nextLevelBtn = document.getElementById('nextLevelBtn');
-            this.retryCompletedBtn = document.getElementById('retryCompletedBtn');
-
-            if (this.retryBtn) {
-                this.retryBtn.addEventListener('click', this.boundHandleRetryClick);
-            }
-            if (this.retryCompletedBtn) {
-                this.retryCompletedBtn.addEventListener('click', this.boundHandleRetryClick);
-            }
-            if (this.nextLevelBtn) {
-                this.nextLevelBtn.addEventListener('click', this.boundHandleNextLevelClick);
-            }
-
-            this.hideAllOverlays();
+            if (this.initialized) return;
+            this.cacheElements();
+            this.bindButtons();
+            this.renderLevelSelect();
+            this.syncSettings();
             this.initialized = true;
         }
 
-        /**
-         * Registers the callback invoked when clicking RETRY LEVEL.
-         * @param {function(): void} callback
-         */
-        setRetryHandler(callback) {
-            this.onRetryCallback = typeof callback === 'function' ? callback : null;
+        cacheElements() {
+            const ids = [
+                'mainMenuOverlay', 'levelSelectOverlay', 'settingsOverlay', 'pauseOverlay', 'creditsOverlay',
+                'newGameBtn', 'continueBtn', 'levelSelectBtn', 'settingsBtn', 'creditsBtn',
+                'levelSelectGrid', 'levelSelectBackBtn', 'masterVolumeInput', 'effectsVolumeInput',
+                'muteToggle', 'settingsBackBtn', 'resetProgressBtn', 'resumeBtn', 'restartLevelBtn',
+                'pauseSettingsBtn', 'mainMenuBtn', 'creditsBackBtn', 'missionFailedOverlay',
+                'missionFailedReason', 'missionFailedMeta', 'retryLevelBtn', 'missionCompletedOverlay',
+                'missionCompletedTime', 'missionCompletedMeta', 'nextLevelBtn', 'retryCompletedBtn'
+            ];
+            ids.forEach((id) => { this[id] = document.getElementById(id); });
         }
 
-        /**
-         * Registers the callback invoked when clicking NEXT LEVEL.
-         * @param {function(): void} callback
-         */
-        setNextLevelHandler(callback) {
-            this.onNextLevelCallback = typeof callback === 'function' ? callback : null;
+        bindButtons() {
+            this.newGameBtn?.addEventListener('click', () => this.handleAction(this.onNewGame));
+            this.continueBtn?.addEventListener('click', () => this.handleAction(this.onContinue));
+            this.levelSelectBtn?.addEventListener('click', () => this.showLevelSelect());
+            this.settingsBtn?.addEventListener('click', () => this.showSettings());
+            this.creditsBtn?.addEventListener('click', () => this.showOverlay('creditsOverlay'));
+            this.levelSelectBackBtn?.addEventListener('click', () => this.showOverlay('mainMenuOverlay'));
+            this.creditsBackBtn?.addEventListener('click', () => this.showOverlay('mainMenuOverlay'));
+            this.settingsBackBtn?.addEventListener('click', () => {
+                if (this.settingsFromPause) {
+                    this.settingsFromPause = false;
+                    this.showOverlay('pauseOverlay');
+                } else {
+                    this.showOverlay('mainMenuOverlay');
+                }
+            });
+            this.resumeBtn?.addEventListener('click', () => this.handleAction(this.onResume));
+            this.restartLevelBtn?.addEventListener('click', () => this.handleAction(this.onRestart));
+            this.mainMenuBtn?.addEventListener('click', () => this.handleAction(this.onMainMenu));
+            this.pauseSettingsBtn?.addEventListener('click', () => this.showSettings(true));
+            this.retryLevelBtn?.addEventListener('click', () => this.handleAction(this.onRetry));
+            this.retryCompletedBtn?.addEventListener('click', () => this.handleAction(this.onRetry));
+            this.nextLevelBtn?.addEventListener('click', () => this.handleAction(this.onNextLevel));
+            this.resetProgressBtn?.addEventListener('click', () => this.resetProgress());
+
+            this.masterVolumeInput?.addEventListener('input', () => this.saveSettingsFromControls());
+            this.effectsVolumeInput?.addEventListener('input', () => this.saveSettingsFromControls());
+            this.muteToggle?.addEventListener('change', () => this.saveSettingsFromControls());
         }
 
-        /**
-         * Handles retry button click.
-         */
-        handleRetryClick() {
-            if (this.onRetryCallback) {
-                this.onRetryCallback();
+        handleAction(callback) {
+            if (typeof callback === 'function') callback();
+        }
+
+        setHandlers(handlers = {}) {
+            this.onNewGame = handlers.newGame || null;
+            this.onContinue = handlers.continue || null;
+            this.onLoadLevel = handlers.loadLevel || null;
+            this.onRetry = handlers.retry || null;
+            this.onNextLevel = handlers.nextLevel || null;
+            this.onResume = handlers.resume || null;
+            this.onRestart = handlers.restart || null;
+            this.onMainMenu = handlers.mainMenu || null;
+            this.onSettingsChange = handlers.settingsChange || null;
+        }
+
+        loadProgress() {
+            const defaults = { unlockedLevel: 1, completedLevels: [], bestTimes: {}, settings: { ...GAME_CONFIG.DEFAULT_SETTINGS } };
+            try {
+                const parsed = JSON.parse(localStorage.getItem(SAVE_KEY));
+                if (!parsed || typeof parsed !== 'object') return defaults;
+                const unlocked = Number.isInteger(parsed.unlockedLevel) ? Math.max(1, Math.min(5, parsed.unlockedLevel)) : 1;
+                const completed = Array.isArray(parsed.completedLevels)
+                    ? parsed.completedLevels.filter((n) => Number.isInteger(n) && n >= 1 && n <= 5)
+                    : [];
+                const bestTimes = parsed.bestTimes && typeof parsed.bestTimes === 'object' ? parsed.bestTimes : {};
+                const settings = parsed.settings && typeof parsed.settings === 'object'
+                    ? { ...defaults.settings, ...parsed.settings }
+                    : defaults.settings;
+                return { unlockedLevel: unlocked, completedLevels: [...new Set(completed)], bestTimes, settings };
+            } catch (error) {
+                return defaults;
             }
         }
 
-        /**
-         * Handles next level button click.
-         */
-        handleNextLevelClick() {
-            if (this.onNextLevelCallback) {
-                this.onNextLevelCallback();
+        saveProgress() {
+            try {
+                localStorage.setItem(SAVE_KEY, JSON.stringify(this.progress));
+            } catch (error) {
+                // Save failures must not interrupt gameplay.
             }
         }
 
-        /**
-         * Displays the MISSION FAILED overlay with failure context.
-         * @param {{ level: number, reason: string, elapsedTime: number }} details
-         */
-        showMissionFailed(details = {}) {
-            this.hideMissionCompleted();
-            if (!this.failedOverlay) {
-                return;
-            }
-
-            const totalSecs = Math.max(0, Math.floor(details.elapsedTime || 0));
-            const mins = String(Math.floor(totalSecs / 60)).padStart(2, '0');
-            const secs = String(totalSecs % 60).padStart(2, '0');
-
-            if (this.failedReasonEl) {
-                this.failedReasonEl.textContent = details.reason || 'Tank destroyed by battlefield hazard.';
-            }
-            if (this.failedMetaEl) {
-                this.failedMetaEl.textContent = `SECTOR 0${details.level || 1} | SURVIVED ${mins}:${secs}`;
-            }
-
-            this.failedOverlay.hidden = false;
-            if (this.retryBtn && typeof this.retryBtn.focus === 'function') {
-                this.retryBtn.focus();
-            }
+        resetProgress() {
+            if (!window.confirm('Reset all campaign progress and settings?')) return;
+            this.progress = { unlockedLevel: 1, completedLevels: [], bestTimes: {}, settings: { ...GAME_CONFIG.DEFAULT_SETTINGS } };
+            this.saveProgress();
+            this.syncSettings();
+            this.renderLevelSelect();
         }
 
-        /**
-         * Hides the MISSION FAILED overlay.
-         */
-        hideMissionFailed() {
-            if (this.failedOverlay) {
-                this.failedOverlay.hidden = true;
-            }
+        syncSettings() {
+            const s = this.progress.settings || {};
+            if (this.masterVolumeInput) this.masterVolumeInput.value = String(Math.round((s.masterVolume ?? 0.8) * 100));
+            if (this.effectsVolumeInput) this.effectsVolumeInput.value = String(Math.round((s.effectsVolume ?? 0.9) * 100));
+            if (this.muteToggle) this.muteToggle.checked = Boolean(s.muted);
         }
 
-        /**
-         * Displays the MISSION COMPLETED overlay with completion time and next-level option.
-         * @param {{ level: number, totalLevels: number, completionTime: number, hasNextLevel: boolean }} details
-         */
-        showMissionCompleted(details = {}) {
+        saveSettingsFromControls() {
+            this.progress.settings.masterVolume = (Number(this.masterVolumeInput?.value) || 0) / 100;
+            this.progress.settings.effectsVolume = (Number(this.effectsVolumeInput?.value) || 0) / 100;
+            this.progress.settings.muted = Boolean(this.muteToggle?.checked);
+            this.saveProgress();
+            if (typeof this.onSettingsChange === 'function') this.onSettingsChange(this.progress.settings);
+        }
+
+        showOverlay(id) {
+            ['mainMenuOverlay', 'levelSelectOverlay', 'settingsOverlay', 'pauseOverlay', 'creditsOverlay'].forEach((overlayId) => {
+                if (this[overlayId]) this[overlayId].hidden = overlayId !== id;
+            });
             this.hideMissionFailed();
-            if (!this.completedOverlay) {
-                return;
-            }
-
-            const levelNum = details.level || 1;
-            const totalLevels = details.totalLevels || 5;
-            const hasNext = Boolean(details.hasNextLevel);
-
-            if (this.completedTimeEl) {
-                this.completedTimeEl.textContent = `Completion Time: ${formatPreciseTime(details.completionTime)}`;
-            }
-            if (this.completedMetaEl) {
-                this.completedMetaEl.textContent = hasNext
-                    ? `SECTOR 0${levelNum} OF 0${totalLevels} CLEARED`
-                    : `ALL ${totalLevels} SECTORS COMPLETED`;
-            }
-            if (this.nextLevelBtn) {
-                this.nextLevelBtn.hidden = !hasNext;
-            }
-
-            this.completedOverlay.hidden = false;
-            const focusTarget = hasNext && this.nextLevelBtn ? this.nextLevelBtn : this.retryCompletedBtn;
-            if (focusTarget && typeof focusTarget.focus === 'function') {
-                focusTarget.focus();
-            }
+            this.hideMissionCompleted();
         }
 
-        /**
-         * Hides the MISSION COMPLETED overlay.
-         */
-        hideMissionCompleted() {
-            if (this.completedOverlay) {
-                this.completedOverlay.hidden = true;
-            }
+        showMainMenu() {
+            this.showOverlay('mainMenuOverlay');
+            this.hideMissionFailed();
+            this.hideMissionCompleted();
         }
 
-        /**
-         * Hides all mission overlays.
-         */
+        showLevelSelect() {
+            this.renderLevelSelect();
+            this.showOverlay('levelSelectOverlay');
+        }
+
+        showSettings(fromPause = false) {
+            this.settingsFromPause = Boolean(fromPause);
+            this.syncSettings();
+            this.showOverlay('settingsOverlay');
+        }
+
+        showPause() {
+            this.showOverlay('pauseOverlay');
+        }
+
+        hideAllMenus() {
+            ['mainMenuOverlay', 'levelSelectOverlay', 'settingsOverlay', 'pauseOverlay', 'creditsOverlay'].forEach((id) => {
+                if (this[id]) this[id].hidden = true;
+            });
+        }
+
         hideAllOverlays() {
-            this.hideMissionFailed();
-            this.hideMissionCompleted();
+            this.hideAllMenus();
         }
+
+        renderLevelSelect() {
+            if (!this.levelSelectGrid) return;
+            this.levelSelectGrid.innerHTML = '';
+            const levels = GAME_CONFIG.LEVELS || [];
+            levels.forEach((level) => {
+                const number = level.levelNumber;
+                const unlocked = number <= this.progress.unlockedLevel;
+                const completed = this.progress.completedLevels.includes(number);
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = `level-card${completed ? ' completed' : ''}`;
+                button.disabled = !unlocked;
+                button.innerHTML = `<span class="level-card-number">0${number}</span><span class="level-card-name">${level.displayName || level.name}</span><span class="level-card-difficulty">${level.difficulty || 'Standard'}</span><span class="level-card-state">${completed ? 'COMPLETED' : unlocked ? 'AVAILABLE' : 'LOCKED'}</span>`;
+                button.addEventListener('click', () => {
+                    if (unlocked && typeof this.onLoadLevel === 'function') this.onLoadLevel(number);
+                });
+                this.levelSelectGrid.appendChild(button);
+            });
+        }
+
+        recordLevelCompletion(levelNumber, completionTime) {
+            levelNumber = Math.max(1, Math.min(5, levelNumber));
+            if (!this.progress.completedLevels.includes(levelNumber)) this.progress.completedLevels.push(levelNumber);
+            this.progress.unlockedLevel = Math.max(this.progress.unlockedLevel, Math.min(5, levelNumber + 1));
+            const key = String(levelNumber);
+            const old = Number(this.progress.bestTimes[key]);
+            if (!Number.isFinite(old) || completionTime < old) this.progress.bestTimes[key] = completionTime;
+            this.saveProgress();
+            this.renderLevelSelect();
+        }
+
+        showMissionFailed(details = {}) {
+            this.hideAllMenus();
+            this.hideMissionCompleted();
+            if (!this.missionFailedOverlay) return;
+            if (this.missionFailedReason) this.missionFailedReason.textContent = details.reason || 'Tank destroyed.';
+            if (this.missionFailedMeta) this.missionFailedMeta.textContent = `SECTOR 0${details.level || 1} | SURVIVED ${formatPreciseTime(details.elapsedTime || 0)}`;
+            this.missionFailedOverlay.hidden = false;
+            this.retryLevelBtn?.focus();
+        }
+
+        hideMissionFailed() {
+            if (this.missionFailedOverlay) this.missionFailedOverlay.hidden = true;
+        }
+
+        showMissionCompleted(details = {}) {
+            this.hideAllMenus();
+            this.hideMissionFailed();
+            if (!this.missionCompletedOverlay) return;
+            if (this.missionCompletedTime) this.missionCompletedTime.textContent = `Completion Time: ${formatPreciseTime(details.completionTime)}`;
+            if (this.missionCompletedMeta) {
+                this.missionCompletedMeta.textContent = details.hasNextLevel
+                    ? `SECTOR 0${details.level || 1} CLEARED`
+                    : 'ALL FIVE SECTORS COMPLETED';
+            }
+            if (this.nextLevelBtn) this.nextLevelBtn.hidden = !details.hasNextLevel;
+            this.missionCompletedOverlay.hidden = false;
+            (details.hasNextLevel ? this.nextLevelBtn : this.retryCompletedBtn)?.focus();
+        }
+
+        hideMissionCompleted() {
+            if (this.missionCompletedOverlay) this.missionCompletedOverlay.hidden = true;
+        }
+
+        setRetryHandler(callback) { this.onRetry = callback; }
+        setNextLevelHandler(callback) { this.onNextLevel = callback; }
     }
 
     globalScope.UIController = UIController;

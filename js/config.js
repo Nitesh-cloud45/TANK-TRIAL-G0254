@@ -6,7 +6,7 @@
 const GAME_CONFIG = Object.freeze({
     GAME_TITLE: 'TANK TRIAL',
     GAME_ID: 'G0254',
-    PHASE_LABEL: 'PHASE 13 // CHECKPOINT RESPAWN',
+    PHASE_LABEL: 'CAMPAIGN // FINAL BUILD',
 
     CANVAS_WIDTH: 900,
     CANVAS_HEIGHT: 600,
@@ -168,6 +168,39 @@ const GAME_CONFIG = Object.freeze({
         ])
     }),
 
+    ENEMY_TYPES: Object.freeze({
+        SCOUT: Object.freeze({
+            speedMultiplier: 1.18,
+            health: 75,
+            detectionRange: 210,
+            attackRange: 180,
+            attackDamage: 10,
+            attackCooldown: 1.35,
+            projectileSpeed: 260,
+            fovRadians: Math.PI * 0.64
+        }),
+        GUARD: Object.freeze({
+            speedMultiplier: 1,
+            health: 100,
+            detectionRange: 250,
+            attackRange: 220,
+            attackDamage: 14,
+            attackCooldown: 1.7,
+            projectileSpeed: 230,
+            fovRadians: Math.PI * 0.72
+        }),
+        HEAVY: Object.freeze({
+            speedMultiplier: 0.82,
+            health: 160,
+            detectionRange: 290,
+            attackRange: 275,
+            attackDamage: 22,
+            attackCooldown: 2.2,
+            projectileSpeed: 205,
+            fovRadians: Math.PI * 0.58
+        })
+    }),
+
     ENEMY_AI: Object.freeze({
         STATES: Object.freeze({
             PATROL: 'PATROL',
@@ -213,6 +246,7 @@ const GAME_CONFIG = Object.freeze({
 
     GAME_STATES: Object.freeze({
         PLAYING: 'PLAYING',
+        PAUSED: 'PAUSED',
         LEVEL_FAILED: 'LEVEL_FAILED',
         LEVEL_COMPLETED: 'LEVEL_COMPLETED'
     }),
@@ -220,7 +254,9 @@ const GAME_CONFIG = Object.freeze({
     LEVELS: Object.freeze([
         Object.freeze({
             levelNumber: 1,
-            name: 'SECTOR 01 // OUTPOST APPROACH',
+            name: 'SECTOR 01 // TRAINING GROUND',
+            displayName: 'Military Training Ground',
+            difficulty: 'Easy',
             playerStart: Object.freeze({ x: 450, y: 536, angle: -Math.PI / 2 }),
             checkpoints: Object.freeze([
                 Object.freeze({
@@ -289,40 +325,13 @@ const GAME_CONFIG = Object.freeze({
                     lethal: true
                 })
             ]),
-            enemies: Object.freeze([
-                Object.freeze({
-                    id: 'l1-enemy-1',
-                    patrolPath: Object.freeze([
-                        Object.freeze({ x: 175, y: 88 }),
-                        Object.freeze({ x: 305, y: 88 })
-                    ]),
-                    speed: 78,
-                    rotationSpeed: 2.3,
-                    detectionRange: 205,
-                    suspicionRange: 250,
-                    fovRadians: Math.PI * 0.55,
-                    initialAngle: 0
-                }),
-                Object.freeze({
-                    id: 'l1-enemy-2',
-                    patrolPath: Object.freeze([
-                        Object.freeze({ x: 645, y: 92 }),
-                        Object.freeze({ x: 775, y: 92 }),
-                        Object.freeze({ x: 775, y: 155 }),
-                        Object.freeze({ x: 645, y: 155 })
-                    ]),
-                    speed: 84,
-                    rotationSpeed: 2.4,
-                    detectionRange: 210,
-                    suspicionRange: 255,
-                    fovRadians: Math.PI * 0.55,
-                    initialAngle: Math.PI
-                })
-            ])
+            enemies: Object.freeze([])
         }),
         Object.freeze({
             levelNumber: 2,
-            name: 'SECTOR 02 // CANYON CONVOY ROUTE',
+            name: 'SECTOR 02 // ROCKY OUTPOST',
+            displayName: 'Rocky Military Outpost',
+            difficulty: 'Easy-Medium',
             terrainTheme: 'arid_canyon',
             seed: 20260255,
             startZone: Object.freeze({ x: 90, y: 496, width: 100, height: 74 }),
@@ -394,6 +403,7 @@ const GAME_CONFIG = Object.freeze({
             enemies: Object.freeze([
                 Object.freeze({
                     id: 'l2-enemy-1',
+                    enemyType: 'SCOUT',
                     patrolPath: Object.freeze([
                         Object.freeze({ x: 635, y: 205 }),
                         Object.freeze({ x: 810, y: 205 }),
@@ -410,8 +420,14 @@ const GAME_CONFIG = Object.freeze({
         }),
         Object.freeze({
             levelNumber: 3,
-            name: 'SECTOR 03 // CONVOY INTERCEPT',
+            name: 'SECTOR 03 // DESERT COMBAT ZONE',
+            displayName: 'Desert Combat Zone',
+            difficulty: 'Medium',
             playerStart: Object.freeze({ x: 450, y: 536, angle: -Math.PI / 2 }),
+            checkpoints: Object.freeze([
+                Object.freeze({ id: 'l3-cp-1', x: 450, y: 390, radius: 30, label: 'CP-1', respawnX: 450, respawnY: 390, respawnAngle: -Math.PI / 2, activated: false }),
+                Object.freeze({ id: 'l3-cp-2', x: 450, y: 180, radius: 30, label: 'CP-2', respawnX: 450, respawnY: 180, respawnAngle: -Math.PI / 2, activated: false })
+            ]),
             finishZone: Object.freeze({ x: 376, y: 42, width: 148, height: 34 }),
             staticObstacles: Object.freeze([
                 Object.freeze({ id: 'l3-container-w', type: 'rect', kind: 'container', x: 170, y: 255, width: 92, height: 38 }),
@@ -435,15 +451,20 @@ const GAME_CONFIG = Object.freeze({
                 Object.freeze({ id: 'l3-mover-3', type: 'circle', kind: 'patrol_hazard', radius: 17, startX: 760, startY: 160, endX: 760, endY: 290, speed: 75, lethal: true })
             ]),
             enemies: Object.freeze([
-                Object.freeze({ id: 'l3-enemy-1', patrolPath: Object.freeze([{ x: 150, y: 92 }, { x: 410, y: 92 }]), speed: 95, rotationSpeed: 2.6, detectionRange: 235, suspicionRange: 280, fovRadians: Math.PI * 0.6, initialAngle: 0 }),
-                Object.freeze({ id: 'l3-enemy-2', patrolPath: Object.freeze([{ x: 490, y: 92 }, { x: 750, y: 92 }]), speed: 95, rotationSpeed: 2.6, detectionRange: 235, suspicionRange: 280, fovRadians: Math.PI * 0.6, initialAngle: Math.PI }),
-                Object.freeze({ id: 'l3-enemy-3', patrolPath: Object.freeze([{ x: 650, y: 150 }, { x: 780, y: 150 }]), speed: 90, rotationSpeed: 2.5, detectionRange: 220, suspicionRange: 265, fovRadians: Math.PI * 0.58, initialAngle: Math.PI })
+                Object.freeze({ id: 'l3-enemy-1', enemyType: 'GUARD', patrolPath: Object.freeze([{ x: 150, y: 92 }, { x: 410, y: 92 }]), speed: 95, rotationSpeed: 2.6, detectionRange: 235, suspicionRange: 280, fovRadians: Math.PI * 0.6, initialAngle: 0 }),
+                Object.freeze({ id: 'l3-enemy-2', enemyType: 'SCOUT', patrolPath: Object.freeze([{ x: 490, y: 92 }, { x: 750, y: 92 }]), speed: 95, rotationSpeed: 2.6, detectionRange: 235, suspicionRange: 280, fovRadians: Math.PI * 0.6, initialAngle: Math.PI })
             ])
         }),
         Object.freeze({
             levelNumber: 4,
-            name: 'SECTOR 04 // ARMORED GAUNTLET',
+            name: 'SECTOR 04 // INDUSTRIAL BASE',
+            displayName: 'Industrial Military Base',
+            difficulty: 'Hard',
             playerStart: Object.freeze({ x: 450, y: 536, angle: -Math.PI / 2 }),
+            checkpoints: Object.freeze([
+                Object.freeze({ id: 'l4-cp-1', x: 450, y: 450, radius: 30, label: 'CP-1', respawnX: 450, respawnY: 450, respawnAngle: -Math.PI / 2, activated: false }),
+                Object.freeze({ id: 'l4-cp-2', x: 450, y: 215, radius: 30, label: 'CP-2', respawnX: 450, respawnY: 215, respawnAngle: -Math.PI / 2, activated: false })
+            ]),
             finishZone: Object.freeze({ x: 376, y: 42, width: 148, height: 34 }),
             staticObstacles: Object.freeze([
                 Object.freeze({ id: 'l4-concrete-1', type: 'rect', kind: 'concrete', x: 200, y: 385, width: 96, height: 34 }),
@@ -468,15 +489,22 @@ const GAME_CONFIG = Object.freeze({
                 Object.freeze({ id: 'l4-mover-3', type: 'circle', kind: 'patrol_hazard', radius: 17, startX: 120, startY: 250, endX: 120, endY: 365, speed: 80, lethal: true })
             ]),
             enemies: Object.freeze([
-                Object.freeze({ id: 'l4-enemy-1', patrolPath: Object.freeze([{ x: 150, y: 86 }, { x: 400, y: 86 }]), speed: 102, rotationSpeed: 2.7, detectionRange: 250, suspicionRange: 295, fovRadians: Math.PI * 0.62, initialAngle: 0 }),
-                Object.freeze({ id: 'l4-enemy-2', patrolPath: Object.freeze([{ x: 500, y: 86 }, { x: 750, y: 86 }]), speed: 102, rotationSpeed: 2.7, detectionRange: 250, suspicionRange: 295, fovRadians: Math.PI * 0.62, initialAngle: Math.PI }),
-                Object.freeze({ id: 'l4-enemy-3', patrolPath: Object.freeze([{ x: 260, y: 245 }, { x: 260, y: 360 }]), speed: 96, rotationSpeed: 2.6, detectionRange: 235, suspicionRange: 280, fovRadians: Math.PI * 0.6, initialAngle: Math.PI / 2 })
+                Object.freeze({ id: 'l4-enemy-1', enemyType: 'GUARD', patrolPath: Object.freeze([{ x: 150, y: 86 }, { x: 400, y: 86 }]), speed: 102, rotationSpeed: 2.7, detectionRange: 250, suspicionRange: 295, fovRadians: Math.PI * 0.62, initialAngle: 0 }),
+                Object.freeze({ id: 'l4-enemy-2', enemyType: 'HEAVY', patrolPath: Object.freeze([{ x: 500, y: 86 }, { x: 750, y: 86 }]), speed: 102, rotationSpeed: 2.7, detectionRange: 250, suspicionRange: 295, fovRadians: Math.PI * 0.62, initialAngle: Math.PI }),
+                Object.freeze({ id: 'l4-enemy-3', enemyType: 'SCOUT', patrolPath: Object.freeze([{ x: 260, y: 245 }, { x: 260, y: 360 }]), speed: 96, rotationSpeed: 2.6, detectionRange: 235, suspicionRange: 280, fovRadians: Math.PI * 0.6, initialAngle: Math.PI / 2 })
             ])
         }),
         Object.freeze({
             levelNumber: 5,
             name: 'SECTOR 05 // IRON CITADEL',
+            displayName: 'Fortified Enemy Stronghold',
+            difficulty: 'Very Hard',
             playerStart: Object.freeze({ x: 450, y: 536, angle: -Math.PI / 2 }),
+            checkpoints: Object.freeze([
+                Object.freeze({ id: 'l5-cp-1', x: 450, y: 455, radius: 30, label: 'CP-1', respawnX: 450, respawnY: 455, respawnAngle: -Math.PI / 2, activated: false }),
+                Object.freeze({ id: 'l5-cp-2', x: 450, y: 320, radius: 30, label: 'CP-2', respawnX: 450, respawnY: 320, respawnAngle: -Math.PI / 2, activated: false }),
+                Object.freeze({ id: 'l5-cp-3', x: 450, y: 145, radius: 30, label: 'CP-3', respawnX: 450, respawnY: 145, respawnAngle: -Math.PI / 2, activated: false })
+            ]),
             finishZone: Object.freeze({ x: 376, y: 42, width: 148, height: 34 }),
             staticObstacles: Object.freeze([
                 Object.freeze({ id: 'l5-concrete-1', type: 'rect', kind: 'concrete', x: 220, y: 390, width: 92, height: 32 }),
@@ -504,16 +532,19 @@ const GAME_CONFIG = Object.freeze({
                 Object.freeze({ id: 'l5-mover-4', type: 'circle', kind: 'patrol_hazard', radius: 17, startX: 780, startY: 270, endX: 780, endY: 370, speed: 90, lethal: true })
             ]),
             enemies: Object.freeze([
-                Object.freeze({ id: 'l5-enemy-1', patrolPath: Object.freeze([{ x: 135, y: 84 }, { x: 390, y: 84 }]), speed: 110, rotationSpeed: 2.8, detectionRange: 265, suspicionRange: 310, fovRadians: Math.PI * 0.65, initialAngle: 0 }),
-                Object.freeze({ id: 'l5-enemy-2', patrolPath: Object.freeze([{ x: 510, y: 84 }, { x: 765, y: 84 }]), speed: 110, rotationSpeed: 2.8, detectionRange: 265, suspicionRange: 310, fovRadians: Math.PI * 0.65, initialAngle: Math.PI }),
-                Object.freeze({ id: 'l5-enemy-3', patrolPath: Object.freeze([{ x: 255, y: 230 }, { x: 255, y: 360 }]), speed: 105, rotationSpeed: 2.7, detectionRange: 245, suspicionRange: 290, fovRadians: Math.PI * 0.62, initialAngle: Math.PI / 2 }),
-                Object.freeze({ id: 'l5-enemy-4', patrolPath: Object.freeze([{ x: 645, y: 230 }, { x: 645, y: 360 }]), speed: 105, rotationSpeed: 2.7, detectionRange: 245, suspicionRange: 290, fovRadians: Math.PI * 0.62, initialAngle: Math.PI / 2 })
+                Object.freeze({ id: 'l5-enemy-1', enemyType: 'HEAVY', patrolPath: Object.freeze([{ x: 135, y: 84 }, { x: 390, y: 84 }]), speed: 110, rotationSpeed: 2.8, detectionRange: 265, suspicionRange: 310, fovRadians: Math.PI * 0.65, initialAngle: 0 }),
+                Object.freeze({ id: 'l5-enemy-2', enemyType: 'HEAVY', patrolPath: Object.freeze([{ x: 510, y: 84 }, { x: 765, y: 84 }]), speed: 110, rotationSpeed: 2.8, detectionRange: 265, suspicionRange: 310, fovRadians: Math.PI * 0.65, initialAngle: Math.PI }),
+                Object.freeze({ id: 'l5-enemy-3', enemyType: 'GUARD', patrolPath: Object.freeze([{ x: 255, y: 230 }, { x: 255, y: 360 }]), speed: 105, rotationSpeed: 2.7, detectionRange: 245, suspicionRange: 290, fovRadians: Math.PI * 0.62, initialAngle: Math.PI / 2 }),
+                Object.freeze({ id: 'l5-enemy-4', enemyType: 'SCOUT', patrolPath: Object.freeze([{ x: 645, y: 230 }, { x: 645, y: 360 }]), speed: 105, rotationSpeed: 2.7, detectionRange: 245, suspicionRange: 290, fovRadians: Math.PI * 0.62, initialAngle: Math.PI / 2 })
             ])
         })
     ]),
 
     DEFAULT_SETTINGS: Object.freeze({
         soundEnabled: true,
+        muted: false,
+        masterVolume: 0.8,
+        effectsVolume: 0.9,
         musicEnabled: true,
         showGrid: true,
         targetFps: 60,

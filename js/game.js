@@ -36,14 +36,21 @@
             this.levels = new LevelManager(config.TOTAL_LEVELS, config);
             this.hud = new HUD(config);
             this.ui = new UIController(config);
+            this.audio = typeof AudioManager === 'function' ? new AudioManager() : null;
 
             this.enemies = [];
             this.projectiles = [];
+            this.particles = [];
+            this.gameStarted = false;
+            this.lastCheckpointCount = 0;
+            this.pausedBeforeOverlay = false;
+            this.boundEscapeKey = this.handleEscapeKey.bind(this);
             this.state = (config.GAME_STATES && config.GAME_STATES.PLAYING) || 'PLAYING';
             this.levelTimer = 0;
             this.failureReason = '';
             this.respawnCount = 0;
             this.lastRespawnPoint = null;
+            this.lastCheckpointCount = 0;
             this.initialized = false;
         }
 
@@ -66,12 +73,89 @@
                 this.levels.init();
                 this.hud.init();
                 this.ui.init();
+                this.ui.setHandlers({
+                    newGame: () => this.startNewCampaign(),
+                    continue: () => this.continueCampaign(),
+                    loadLevel: (level) => this.startSpecificLevel(level),
+                    retry: () => this.retryCurrentLevel(),
+                    nextLevel: () => this.nextLevel(),
+                    resume: () => this.resume(),
+                    restart: () => this.retryCurrentLevel(),
+                    mainMenu: () => this.returnToMainMenu(),
+                    settingsChange: (settings) => this.audio?.applySettings(settings)
+                });
                 this.ui.setRetryHandler(() => this.retryCurrentLevel());
                 this.ui.setNextLevelHandler(() => this.nextLevel());
+                if (this.audio) this.audio.init(this.ui.progress.settings);
+                window.addEventListener('keydown', this.boundEscapeKey);
                 this.initialized = true;
             }
 
             this.loadActiveLevel();
+            this.gameStarted = false;
+            this.ui.showMainMenu();
+        }
+
+        unlockAudio() {
+            this.audio?.unlock();
+        }
+
+        startNewCampaign() {
+            this.unlockAudio();
+            this.audio?.play('menu');
+            this.gameStarted = true;
+            this.loadLevel(1);
+            this.ui.hideAllMenus();
+        }
+
+        continueCampaign() {
+            this.unlockAudio();
+            this.audio?.play('menu');
+            this.gameStarted = true;
+            const level = Math.max(1, Math.min(this.levels.totalLevels, this.ui.progress.unlockedLevel));
+            this.loadLevel(level);
+            this.ui.hideAllMenus();
+        }
+
+        startSpecificLevel(levelNumber) {
+            this.unlockAudio();
+            this.audio?.play('menu');
+            this.gameStarted = true;
+            this.loadLevel(levelNumber);
+            this.ui.hideAllMenus();
+        }
+
+        returnToMainMenu() {
+            this.state = (this.config.GAME_STATES && this.config.GAME_STATES.PLAYING) || 'PLAYING';
+            this.gameStarted = false;
+            this.input.clearKeys();
+            this.ui.showMainMenu();
+        }
+
+        pause() {
+            if (!this.gameStarted || this.state !== 'PLAYING') return;
+            this.state = 'PAUSED';
+            this.input.clearKeys();
+            this.ui.showPause();
+        }
+
+        resume() {
+            if (this.state !== 'PAUSED') return;
+            this.unlockAudio();
+            this.audio?.play('menu');
+            this.state = 'PLAYING';
+            this.input.clearKeys();
+            this.ui.hideAllMenus();
+        }
+
+        handleEscapeKey(event) {
+            if (event.code !== 'Escape') return;
+            event.preventDefault();
+            if (this.state === 'PAUSED') {
+                this.resume();
+            } else if (this.state === 'PLAYING' && this.gameStarted) {
+                this.pause();
+            }
         }
 
         /**
@@ -109,6 +193,7 @@
             this.lastRespawnPoint = null;
             this.state = STATES.PLAYING;
             this.ui.hideAllOverlays();
+            this.ui.hideAllMenus();
         }
 
         /**
@@ -213,6 +298,7 @@
             this.input.clearKeys();
 
             this.hazards.triggerExplosion(impactX, impactY);
+            this.audio?.play('failure');
             this.ui.showMissionFailed({
                 level: this.levels.currentLevel,
                 reason,
@@ -238,13 +324,92 @@
             this.tank.angularVelocity = 0;
             this.input.clearKeys();
             this.checkpoints.markFinishCrossed();
+            this.ui.recordLevelCompletion(this.levels.currentLevel, this.levelTimer);
+            this.audio?.play('complete');
 
             this.ui.showMissionCompleted({
                 level: this.levels.currentLevel,
                 totalLevels: this.levels.totalLevels,
+                levelName: (this.levels.getCurrentLevelData() && this.levels.getCurrentLevelData().displayName) || '',
                 completionTime: this.levelTimer,
                 hasNextLevel: this.levels.currentLevel < this.levels.totalLevels
             });
+        }
+
+        spawnEnemyProjectile(enemy, attack) {
+            if (this.projectiles.length >= 24) return;
+            const dx = attack.targetX - attack.originX;
+            const dy = attack.targetY - attack.originY;
+            const dist = Math.hypot(dx, dy) || 1;
+            const size = enemy.enemyType === 'HEAVY' ? 6 : enemy.enemyType === 'SCOUT' ? 3 : 4;
+            this.projectiles.push({
+                x: attack.originX,
+                y: attack.originY,
+                vx: (dx / dist) * attack.projectileSpeed,
+                vy: (dy / dist) * attack.projectileSpeed,
+                damage: attack.damage,
+                radius: size,
+                life: 3,
+                enemyType: enemy.enemyType
+            });
+            this.audio?.play('enemyFire');
+        }
+
+        updateEnemyProjectiles(deltaTime) {
+            for (let i = this.projectiles.length - 1; i >= 0; i -= 1) {
+                const projectile = this.projectiles[i];
+                projectile.life -= deltaTime;
+                projectile.x += projectile.vx * deltaTime;
+                projectile.y += projectile.vy * deltaTime;
+
+                if (projectile.life <= 0 ||
+                    projectile.x < 0 || projectile.x > this.config.CANVAS_WIDTH ||
+                    projectile.y < 0 || projectile.y > this.config.CANVAS_HEIGHT) {
+                    this.projectiles.splice(i, 1);
+                    continue;
+                }
+
+                if (this.collision && typeof this.collision.hasLineOfSight === 'function') {
+                    let blocked = false;
+                    for (const obstacle of this.hazards.staticObstacles) {
+                        if (obstacle.type === 'rect') {
+                            if (projectile.x >= obstacle.x && projectile.x <= obstacle.x + obstacle.width &&
+                                projectile.y >= obstacle.y && projectile.y <= obstacle.y + obstacle.height) blocked = true;
+                        } else if (obstacle.type === 'circle') {
+                            if (Math.hypot(projectile.x - obstacle.x, projectile.y - obstacle.y) <= obstacle.radius) blocked = true;
+                        }
+                    }
+                    if (blocked) {
+                        this.hazards.triggerImpact(projectile.x, projectile.y);
+                        this.audio?.play('impact');
+                        this.projectiles.splice(i, 1);
+                        continue;
+                    }
+                }
+
+                if (Math.hypot(projectile.x - this.tank.x, projectile.y - this.tank.y) <= projectile.radius + 18) {
+                    this.hazards.triggerImpact(projectile.x, projectile.y);
+                    this.audio?.play('damage');
+                    this.tank.takeDamage(projectile.damage);
+                    this.projectiles.splice(i, 1);
+                    if (this.tank.isDestroyed()) {
+                        this.respawnAtCheckpoint('Tank armor destroyed by enemy fire.');
+                    }
+                }
+            }
+        }
+
+        renderProjectiles(ctx) {
+            for (const projectile of this.projectiles) {
+                ctx.save();
+                ctx.fillStyle = projectile.enemyType === 'HEAVY' ? '#f0a05a' : '#ffd45c';
+                ctx.shadowColor = ctx.fillStyle;
+                ctx.shadowBlur = 8;
+                ctx.beginPath();
+                ctx.arc(projectile.x, projectile.y, projectile.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
         }
 
         /**
@@ -254,11 +419,17 @@
         update(deltaTime) {
             const STATES = this.config.GAME_STATES || {
                 PLAYING: 'PLAYING',
+                PAUSED: 'PAUSED',
                 LEVEL_FAILED: 'LEVEL_FAILED',
                 LEVEL_COMPLETED: 'LEVEL_COMPLETED'
             };
 
             this.checkpoints.update(deltaTime);
+
+            if (!this.gameStarted || this.state === STATES.PAUSED) {
+                this.hazards.update(deltaTime, false);
+                return;
+            }
 
             if (this.state !== STATES.PLAYING) {
                 // Keep explosion/impact particles advancing while player, timer, hazards, and enemies freeze.
@@ -309,6 +480,11 @@
 
             // 6. Advance ordered checkpoints and check finish line activation
             this.checkpoints.updateCheckpoints(this.tank, this.collision);
+            const checkpointProgress = this.checkpoints.getProgress();
+            if (checkpointProgress.completed > this.lastCheckpointCount) {
+                this.lastCheckpointCount = checkpointProgress.completed;
+                this.audio?.play('checkpoint');
+            }
 
             if (this.checkpoints.checkFinishLine(this.tank, this.collision)) {
                 this.triggerMissionCompleted();
@@ -331,14 +507,11 @@
                     this.hazards.staticObstacles
                 );
                 if (attack && attack.attacked) {
-                    this.tank.takeDamage(attack.damage);
-                    this.hazards.triggerImpact(attack.hitX, attack.hitY);
-                    if (this.tank.isDestroyed()) {
-                        this.respawnAtCheckpoint('Tank armor destroyed by enemy attack.');
-                        return;
-                    }
+                    this.spawnEnemyProjectile(enemy, attack);
                 }
             }
+
+            this.updateEnemyProjectiles(deltaTime);
         }
 
         /**
@@ -355,6 +528,7 @@
             }
 
             this.tank.render(ctx);
+            this.renderProjectiles(ctx);
             this.hazards.renderExplosions(ctx);
 
             const cpProgress = this.checkpoints.getProgress();
