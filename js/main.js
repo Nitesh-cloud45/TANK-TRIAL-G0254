@@ -14,6 +14,8 @@
         ctx: null,
         terrainCache: null,
         terrainData: null,
+        cachedLevelNumber: null,
+        cachedTerrainTheme: null,
         tank: null,
         collision: null,
         input: null,
@@ -645,24 +647,303 @@
     }
 
     /**
-     * Builds and caches the complete static battlefield onto an offscreen canvas once.
+     * Checks whether a point lies near any polyline segment of a multi-waypoint road.
+     * @param {number} px
+     * @param {number} py
+     * @param {Array<{x: number, y: number}>} waypoints
+     * @param {number} halfWidth
+     * @returns {boolean}
+     */
+    function isNearRoadWaypoints(px, py, waypoints, halfWidth) {
+        for (let i = 0; i < waypoints.length - 1; i += 1) {
+            const ax = waypoints[i].x;
+            const ay = waypoints[i].y;
+            const bx = waypoints[i + 1].x;
+            const by = waypoints[i + 1].y;
+            const dx = bx - ax;
+            const dy = by - ay;
+            const lenSq = dx * dx + dy * dy;
+            if (lenSq < 1e-6) continue;
+            const t = Math.min(Math.max(((px - ax) * dx + (py - ay) * dy) / lenSq, 0), 1);
+            const cx = ax + t * dx;
+            const cy = ay + t * dy;
+            if (Math.hypot(px - cx, py - cy) <= halfWidth) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Builds the distinct Level 2 arid canyon / S-bend convoy terrain onto an offscreen canvas.
+     * @param {CanvasRenderingContext2D} ctx
      * @param {object} config
+     * @param {object} levelData
+     * @returns {object}
+     */
+    function paintAridCanyonTerrain(ctx, config, levelData) {
+        const width = config.CANVAS_WIDTH;
+        const height = config.CANVAS_HEIGHT;
+        const rng = createSeededRng(levelData.seed || 20260255);
+        const waypoints = Array.isArray(levelData.roadWaypoints) && levelData.roadWaypoints.length >= 2
+            ? levelData.roadWaypoints
+            : [
+                { x: 140, y: 600 },
+                { x: 140, y: 305 },
+                { x: 764, y: 305 },
+                { x: 764, y: 0 }
+            ];
+        const start = levelData.startZone || { x: 90, y: 496, width: 100, height: 74 };
+
+        // Warm arid ochre & dry olive scrubland gradient
+        const baseGrad = ctx.createRadialGradient(width * 0.5, height * 0.5, 80, width * 0.5, height * 0.5, width * 0.72);
+        baseGrad.addColorStop(0, '#3e3824');
+        baseGrad.addColorStop(1, '#262216');
+        ctx.fillStyle = baseGrad;
+        ctx.fillRect(0, 0, width, height);
+
+        // Organic dry scrub & canyon sand patches away from the road
+        const grassPatches = [];
+        for (let i = 0; i < 34; i += 1) {
+            const x = rng() * width;
+            const y = rng() * height;
+            if (isNearRoadWaypoints(x, y, waypoints, 86)) continue;
+            grassPatches.push({
+                x,
+                y,
+                rx: 24 + rng() * 42,
+                ry: 16 + rng() * 28,
+                rotation: rng() * Math.PI,
+                tone: rng() > 0.45 ? '#2e2a1b' : '#4b432b'
+            });
+        }
+        for (const p of grassPatches) {
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.rotation);
+            ctx.fillStyle = p.tone;
+            ctx.globalAlpha = 0.42;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, p.rx, p.ry, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        // Canyon S-bend convoy road: shoulder, roadbed, edge lines, tire ruts, and speckles
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        const traceRoad = () => {
+            ctx.beginPath();
+            ctx.moveTo(waypoints[0].x, waypoints[0].y);
+            for (let i = 1; i < waypoints.length; i += 1) {
+                ctx.lineTo(waypoints[i].x, waypoints[i].y);
+            }
+        };
+
+        // Road verge / gravel shoulder
+        ctx.strokeStyle = '#3e3523';
+        ctx.lineWidth = 148;
+        traceRoad();
+        ctx.stroke();
+
+        // Outer road dark boundary
+        ctx.strokeStyle = '#2d2518';
+        ctx.lineWidth = 128;
+        traceRoad();
+        ctx.stroke();
+
+        // Packed canyon earth roadbed
+        ctx.strokeStyle = '#68563a';
+        ctx.lineWidth = 120;
+        traceRoad();
+        ctx.stroke();
+
+        // Subtle inner crown highlight
+        ctx.strokeStyle = '#736042';
+        ctx.lineWidth = 76;
+        traceRoad();
+        ctx.stroke();
+
+        // Dual armored convoy tire tracks along center of S-bend
+        ctx.strokeStyle = 'rgba(42, 33, 21, 0.34)';
+        ctx.lineWidth = 34;
+        traceRoad();
+        ctx.stroke();
+
+        ctx.strokeStyle = '#6d5b3e';
+        ctx.lineWidth = 20;
+        traceRoad();
+        ctx.stroke();
+
+        // Tactical yellow dashed convoy centerline
+        ctx.strokeStyle = 'rgba(212, 167, 44, 0.36)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([14, 18]);
+        traceRoad();
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // Road grit speckles & scattered canyon pebbles
+        const roadSpeckles = [];
+        const stones = [];
+        for (let i = 0; i < 140; i += 1) {
+            const sx = 12 + rng() * (width - 24);
+            const sy = 12 + rng() * (height - 24);
+            if (isNearRoadWaypoints(sx, sy, waypoints, 54)) {
+                roadSpeckles.push({ x: sx, y: sy, size: 1 + rng() * 1.8 });
+                ctx.fillStyle = rng() > 0.5 ? 'rgba(170, 148, 108, 0.22)' : 'rgba(46, 36, 22, 0.24)';
+                ctx.fillRect(sx, sy, 1.8, 1.8);
+            } else if (!isNearRoadWaypoints(sx, sy, waypoints, 72)) {
+                stones.push({ x: sx, y: sy });
+                ctx.fillStyle = rng() > 0.5 ? '#6d695e' : '#4c4940';
+                ctx.beginPath();
+                ctx.arc(sx, sy, 2 + rng() * 2.8, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        // Dry scrub bushes tucked along outer margins
+        const bushes = [];
+        for (let i = 0; i < 16; i += 1) {
+            const bx = i < 8 ? 22 + rng() * 42 : width - 64 + rng() * 42;
+            const by = 45 + (i % 8) * 68 + (rng() - 0.5) * 18;
+            if (isNearRoadWaypoints(bx, by, waypoints, 82)) continue;
+            const br = 11 + rng() * 7;
+            bushes.push({ x: bx, y: by, r: br });
+            ctx.fillStyle = 'rgba(12, 14, 10, 0.38)';
+            ctx.beginPath();
+            ctx.arc(bx + 2, by + 3, br, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#3b4223';
+            ctx.beginPath();
+            ctx.arc(bx, by, br, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#4e562e';
+            ctx.beginPath();
+            ctx.arc(bx - 2, by - 2, br * 0.58, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Subtle tactical grid overlay
+        if (config.DEFAULT_SETTINGS.showGrid) {
+            const cellSize = config.LOOP.GRID_CELL_SIZE;
+            ctx.save();
+            ctx.lineWidth = 1;
+            for (let x = cellSize, col = 1; x < width; x += cellSize, col += 1) {
+                ctx.strokeStyle = col % 4 === 0 ? 'rgba(212, 198, 152, 0.08)' : 'rgba(212, 198, 152, 0.04)';
+                ctx.beginPath();
+                ctx.moveTo(x + 0.5, 0);
+                ctx.lineTo(x + 0.5, height);
+                ctx.stroke();
+            }
+            for (let y = cellSize, row = 1; y < height; y += cellSize, row += 1) {
+                ctx.strokeStyle = row % 4 === 0 ? 'rgba(212, 198, 152, 0.08)' : 'rgba(212, 198, 152, 0.04)';
+                ctx.beginPath();
+                ctx.moveTo(0, y + 0.5);
+                ctx.lineTo(width, y + 0.5);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        // Level 2 START ZONE staging brackets at bottom-left road entry
+        ctx.save();
+        ctx.fillStyle = 'rgba(20, 20, 16, 0.22)';
+        ctx.fillRect(start.x, start.y, start.width, start.height);
+        ctx.strokeStyle = 'rgba(212, 167, 44, 0.72)';
+        ctx.lineWidth = 2;
+        const bLen = 14;
+        const corners = [
+            [start.x, start.y, 1, 1],
+            [start.x + start.width, start.y, -1, 1],
+            [start.x, start.y + start.height, 1, -1],
+            [start.x + start.width, start.y + start.height, -1, -1]
+        ];
+        for (const [cx, cy, dx, dy] of corners) {
+            ctx.beginPath();
+            ctx.moveTo(cx, cy + dy * bLen);
+            ctx.lineTo(cx, cy);
+            ctx.lineTo(cx + dx * bLen, cy);
+            ctx.stroke();
+        }
+        const centerX = start.x + start.width * 0.5;
+        const chevronY = start.y + 24;
+        ctx.beginPath();
+        ctx.moveTo(centerX - 12, chevronY + 8);
+        ctx.lineTo(centerX, chevronY);
+        ctx.lineTo(centerX + 12, chevronY + 8);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(212, 167, 44, 0.8)';
+        ctx.font = 'bold 10px Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('START ZONE', centerX, start.y + start.height - 15);
+
+        ctx.strokeStyle = 'rgba(138, 122, 82, 0.65)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(8, 8, width - 16, height - 16);
+        ctx.restore();
+
+        return {
+            grassPatches,
+            dirtPatches: [],
+            grassTufts: [],
+            stones,
+            roadSpeckles,
+            bushes,
+            rockClusters: []
+        };
+    }
+
+    /**
+     * Builds and caches the static battlefield onto an offscreen canvas for the active level.
+     * @param {object} config
+     * @param {object} [levelData]
      * @returns {{ cacheCanvas: HTMLCanvasElement, data: object }}
      */
-    function buildTerrainCache(config) {
+    function buildTerrainCache(config, levelData = null) {
         const cacheCanvas = document.createElement('canvas');
         cacheCanvas.width = config.CANVAS_WIDTH;
         cacheCanvas.height = config.CANVAS_HEIGHT;
 
         const cacheCtx = cacheCanvas.getContext('2d');
-        const data = generateBattlefieldData(config);
+        if (levelData && levelData.terrainTheme === 'arid_canyon') {
+            const data = paintAridCanyonTerrain(cacheCtx, config, levelData);
+            return { cacheCanvas, data };
+        }
 
+        const data = generateBattlefieldData(config);
         paintGrassTerrain(cacheCtx, config, data);
         paintMainRoad(cacheCtx, config, data);
         paintEnvironmentalDetails(cacheCtx, config, data);
         paintMilitaryMarkings(cacheCtx, config);
 
         return { cacheCanvas, data };
+    }
+
+    /**
+     * Rebuilds the offscreen terrain cache only when the active level changes.
+     */
+    function ensureLevelTerrainCache() {
+        const levelData = loopState.game && loopState.game.levels
+            ? loopState.game.levels.getCurrentLevelData()
+            : null;
+        const levelNum = levelData ? levelData.levelNumber : 1;
+
+        if (loopState.terrainCache && loopState.cachedLevelNumber === levelNum) {
+            return;
+        }
+
+        const terrain = buildTerrainCache(GAME_CONFIG, levelData);
+        loopState.terrainCache = terrain.cacheCanvas;
+        loopState.terrainData = terrain.data;
+        loopState.cachedLevelNumber = levelNum;
+        loopState.cachedTerrainTheme = levelData && levelData.terrainTheme
+            ? levelData.terrainTheme
+            : 'woodland_road';
     }
 
     /**
@@ -759,6 +1040,8 @@
         } = GAME_CONFIG;
 
         ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+        ensureLevelTerrainCache();
 
         if (loopState.terrainCache) {
             ctx.drawImage(loopState.terrainCache, 0, 0);
@@ -869,10 +1152,8 @@
         initializeInputDebugPanel();
         updateInputDebugPanel();
 
-        // Generate and cache static battlefield terrain once before starting the loop.
-        const terrain = buildTerrainCache(GAME_CONFIG);
-        loopState.terrainCache = terrain.cacheCanvas;
-        loopState.terrainData = terrain.data;
+        // Generate and cache static battlefield terrain for the active level.
+        ensureLevelTerrainCache();
 
         // Expose clean loop controls and read-only telemetry for inspection and later phases.
         window.tankTrialLoop = {
@@ -887,9 +1168,11 @@
                 canvasWidth: loopState.canvas.width,
                 canvasHeight: loopState.canvas.height,
                 terrainCached: Boolean(loopState.terrainCache),
+                terrainTheme: loopState.cachedTerrainTheme,
                 gameState: loopState.game ? loopState.game.state : 'PLAYING',
                 level: loopState.game ? loopState.game.levels.currentLevel : 1,
                 levelTimer: loopState.game ? Number(loopState.game.levelTimer.toFixed(2)) : 0,
+                checkpointProgress: loopState.game ? loopState.game.checkpoints.getProgress() : null,
                 finishZone: loopState.game ? loopState.game.checkpoints.finishZone : null,
                 finishCrossed: loopState.game ? loopState.game.checkpoints.finishCrossed : false,
                 obstacleCount: loopState.collision && typeof loopState.collision.getObstacles === 'function'
