@@ -737,127 +737,25 @@
 
         updateInputDebugPanel();
 
-        if (loopState.tank && loopState.input && typeof loopState.tank.update === 'function') {
+        if (loopState.game && typeof loopState.game.update === 'function') {
+            loopState.game.update(deltaTime);
+        } else if (loopState.tank && loopState.input && typeof loopState.tank.update === 'function') {
             loopState.tank.update(deltaTime, loopState.input);
-            if (loopState.collision) {
-                if (typeof loopState.collision.resolveTankCollisions === 'function') {
-                    loopState.collision.resolveTankCollisions(loopState.tank);
-                } else if (typeof loopState.collision.constrainTankToBounds === 'function') {
-                    loopState.collision.constrainTankToBounds(loopState.tank);
-                }
+            if (loopState.collision && typeof loopState.collision.resolveTankCollisions === 'function') {
+                loopState.collision.resolveTankCollisions(loopState.tank);
             }
         }
-
-        // Future phases will handle checkpoints, hazards, and level progression here.
     }
 
     /**
-     * Renders solid rectangular barriers and circular anti-tank obstacles above terrain.
-     * @param {CanvasRenderingContext2D} ctx
-     * @param {Array<object>} obstacles
-     * @param {object} colors
-     */
-    function renderSolidObstacles(ctx, obstacles, colors) {
-        if (!obstacles || obstacles.length === 0 || !colors) {
-            return;
-        }
-
-        ctx.save();
-
-        for (let i = 0; i < obstacles.length; i += 1) {
-            const obs = obstacles[i];
-
-            if (obs.type === 'circle') {
-                // Ground shadow
-                ctx.fillStyle = colors.shadow;
-                ctx.beginPath();
-                ctx.arc(obs.x + 3, obs.y + 4, obs.radius + 1, 0, Math.PI * 2);
-                ctx.fill();
-
-                // Armoured circular boulder / steel barricade base
-                const grad = ctx.createRadialGradient(
-                    obs.x - obs.radius * 0.3,
-                    obs.y - obs.radius * 0.3,
-                    2,
-                    obs.x,
-                    obs.y,
-                    obs.radius
-                );
-                grad.addColorStop(0, colors.steelLight);
-                grad.addColorStop(0.65, colors.concreteBase);
-                grad.addColorStop(1, colors.steelDark);
-
-                ctx.fillStyle = grad;
-                ctx.beginPath();
-                ctx.arc(obs.x, obs.y, obs.radius, 0, Math.PI * 2);
-                ctx.fill();
-
-                ctx.strokeStyle = colors.border;
-                ctx.lineWidth = 2;
-                ctx.stroke();
-
-                // Reinforced anti-tank steel cross brace
-                const brace = obs.radius * 0.56;
-                ctx.strokeStyle = colors.steelDark;
-                ctx.lineWidth = 3;
-                ctx.beginPath();
-                ctx.moveTo(obs.x - brace, obs.y - brace);
-                ctx.lineTo(obs.x + brace, obs.y + brace);
-                ctx.moveTo(obs.x + brace, obs.y - brace);
-                ctx.lineTo(obs.x - brace, obs.y + brace);
-                ctx.stroke();
-
-                ctx.fillStyle = colors.hazardStripe;
-                ctx.beginPath();
-                ctx.arc(obs.x, obs.y, 4, 0, Math.PI * 2);
-                ctx.fill();
-            } else {
-                // Ground shadow
-                ctx.fillStyle = colors.shadow;
-                ctx.fillRect(obs.x + 4, obs.y + 5, obs.width, obs.height);
-
-                // Reinforced concrete barrier / bunker block
-                const grad = ctx.createLinearGradient(obs.x, obs.y, obs.x, obs.y + obs.height);
-                grad.addColorStop(0, colors.concreteLight);
-                grad.addColorStop(0.55, colors.concreteBase);
-                grad.addColorStop(1, colors.concreteDark);
-
-                ctx.fillStyle = grad;
-                ctx.fillRect(obs.x, obs.y, obs.width, obs.height);
-
-                ctx.strokeStyle = colors.border;
-                ctx.lineWidth = 2;
-                ctx.strokeRect(obs.x, obs.y, obs.width, obs.height);
-
-                // Top bevel & corner tactical caution stripes
-                ctx.strokeStyle = colors.bevel;
-                ctx.lineWidth = 1;
-                ctx.strokeRect(obs.x + 2, obs.y + 2, obs.width - 4, obs.height - 4);
-
-                ctx.fillStyle = colors.hazardStripe;
-                ctx.fillRect(obs.x + 4, obs.y + 4, 8, 4);
-                ctx.fillRect(obs.x + obs.width - 12, obs.y + 4, 8, 4);
-                ctx.fillRect(obs.x + 4, obs.y + obs.height - 8, 8, 4);
-                ctx.fillRect(obs.x + obs.width - 12, obs.y + obs.height - 8, 8, 4);
-            }
-        }
-
-        ctx.restore();
-    }
-
-    /**
-     * Renders the cached battlefield terrain and lightweight corner telemetry without flicker.
+     * Renders the cached battlefield terrain, active game entities, and HUD without flicker.
      * @param {CanvasRenderingContext2D} ctx
      */
     function render(ctx) {
         const {
             CANVAS_WIDTH,
             CANVAS_HEIGHT,
-            BACKGROUND_COLORS,
-            GAME_TITLE,
-            GAME_ID,
-            LOOP,
-            OBSTACLES
+            LOOP
         } = GAME_CONFIG;
 
         ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
@@ -866,44 +764,14 @@
             ctx.drawImage(loopState.terrainCache, 0, 0);
         }
 
-        // Render solid obstacles above terrain and below player tank
-        if (loopState.collision && typeof loopState.collision.getObstacles === 'function') {
-            renderSolidObstacles(ctx, loopState.collision.getObstacles(), OBSTACLES ? OBSTACLES.COLORS : null);
-        }
-
-        // Render player tank above the battlefield terrain and obstacles
-        if (loopState.tank && typeof loopState.tank.render === 'function') {
+        if (loopState.game && typeof loopState.game.render === 'function') {
+            loopState.game.render(ctx, {
+                fps: loopState.fps || LOOP.TARGET_FPS,
+                frameCount: loopState.frameCount
+            });
+        } else if (loopState.tank && typeof loopState.tank.render === 'function') {
             loopState.tank.render(ctx);
         }
-
-        // Compact non-intrusive corner badges preserving open battlefield visibility
-        ctx.save();
-        ctx.font = 'bold 11px Consolas, monospace';
-        ctx.textBaseline = 'middle';
-
-        // Top-left sector badge
-        ctx.fillStyle = 'rgba(20, 23, 20, 0.72)';
-        ctx.fillRect(16, 16, 224, 24);
-        ctx.strokeStyle = 'rgba(74, 92, 66, 0.75)';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(16, 16, 224, 24);
-
-        ctx.fillStyle = BACKGROUND_COLORS.accent;
-        ctx.textAlign = 'left';
-        ctx.fillText(`${GAME_TITLE} // ${GAME_ID} TERRAIN`, 25, 28);
-
-        // Top-right loop telemetry badge
-        const fpsValue = loopState.fps || LOOP.TARGET_FPS;
-        ctx.fillStyle = 'rgba(20, 23, 20, 0.72)';
-        ctx.fillRect(CANVAS_WIDTH - 146, 16, 130, 24);
-        ctx.strokeStyle = 'rgba(74, 92, 66, 0.75)';
-        ctx.strokeRect(CANVAS_WIDTH - 146, 16, 130, 24);
-
-        ctx.fillStyle = BACKGROUND_COLORS.textMuted;
-        ctx.textAlign = 'right';
-        ctx.fillText(`FPS ${fpsValue} | F:${loopState.frameCount}`, CANVAS_WIDTH - 24, 28);
-
-        ctx.restore();
     }
 
     /**
@@ -1019,9 +887,32 @@
                 canvasWidth: loopState.canvas.width,
                 canvasHeight: loopState.canvas.height,
                 terrainCached: Boolean(loopState.terrainCache),
+                gameState: loopState.game ? loopState.game.state : 'PLAYING',
+                level: loopState.game ? loopState.game.levels.currentLevel : 1,
+                levelTimer: loopState.game ? Number(loopState.game.levelTimer.toFixed(2)) : 0,
                 obstacleCount: loopState.collision && typeof loopState.collision.getObstacles === 'function'
                     ? loopState.collision.getObstacles().length
                     : 0,
+                dangerousCount: loopState.game ? loopState.game.hazards.dangerousObstacles.length : 0,
+                movingObstacles: loopState.game
+                    ? loopState.game.hazards.movingObstacles.map((m) => ({
+                        id: m.id,
+                        x: Number((m.cx ?? m.x).toFixed(2)),
+                        y: Number((m.cy ?? m.y).toFixed(2)),
+                        direction: m.direction,
+                        lethal: Boolean(m.lethal)
+                    }))
+                    : [],
+                enemies: loopState.game
+                    ? loopState.game.enemies.map((e) => ({
+                        id: e.id,
+                        x: Number(e.x.toFixed(2)),
+                        y: Number(e.y.toFixed(2)),
+                        angle: Number(e.angle.toFixed(3)),
+                        aiState: e.aiState,
+                        hasLineOfSight: e.hasLineOfSight
+                    }))
+                    : [],
                 inputState: loopState.input ? loopState.input.getControlState() : null,
                 tankState: loopState.tank ? {
                     x: loopState.tank.x,

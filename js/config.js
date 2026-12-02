@@ -6,7 +6,7 @@
 const GAME_CONFIG = Object.freeze({
     GAME_TITLE: 'TANK TRIAL',
     GAME_ID: 'G0254',
-    PHASE_LABEL: 'PHASE 9 // COLLISION DETECTION',
+    PHASE_LABEL: 'PHASE 10 // OBSTACLES & ENEMY AI',
 
     CANVAS_WIDTH: 900,
     CANVAS_HEIGHT: 600,
@@ -137,18 +137,285 @@ const GAME_CONFIG = Object.freeze({
             bevel: 'rgba(224, 232, 214, 0.22)',
             hazardStripe: 'rgba(212, 167, 44, 0.78)',
             steelLight: '#6e756f',
-            steelDark: '#343934'
+            steelDark: '#343934',
+            rockLight: '#777b72',
+            rockBase: '#575b53',
+            rockDark: '#393c36',
+            containerBase: '#3c4c3a',
+            containerDark: '#293528',
+            containerLight: '#50644d',
+            sandbagBase: '#8a7957',
+            sandbagDark: '#63563c',
+            wreckBase: '#453e38',
+            wreckRust: '#78462c',
+            dangerRed: '#e24a3b',
+            dangerGlow: 'rgba(226, 74, 59, 0.35)',
+            mineBody: '#343833',
+            barrelBase: '#8f3026',
+            barrelBand: '#d4a72c',
+            trapBase: '#493c2c',
+            moverBody: '#4d5846',
+            moverHazard: '#5a3632'
         }),
         LAYOUT: Object.freeze([
-            Object.freeze({ id: 'barrier-west-1', type: 'rect', x: 185, y: 270, width: 96, height: 34 }),
-            Object.freeze({ id: 'barrier-east-1', type: 'rect', x: 615, y: 210, width: 96, height: 34 }),
-            Object.freeze({ id: 'block-north-west', type: 'rect', x: 315, y: 120, width: 64, height: 42 }),
-            Object.freeze({ id: 'boulder-north-east', type: 'circle', x: 565, y: 145, radius: 26 }),
-            Object.freeze({ id: 'boulder-west-2', type: 'circle', x: 255, y: 425, radius: 24 }),
-            Object.freeze({ id: 'crate-east-2', type: 'rect', x: 625, y: 375, width: 54, height: 54 }),
-            Object.freeze({ id: 'boulder-east-2', type: 'circle', x: 715, y: 405, radius: 22 })
+            Object.freeze({ id: 'barrier-west-1', type: 'rect', kind: 'concrete', x: 185, y: 270, width: 96, height: 34 }),
+            Object.freeze({ id: 'barrier-east-1', type: 'rect', kind: 'container', x: 615, y: 210, width: 96, height: 34 }),
+            Object.freeze({ id: 'block-north-west', type: 'rect', kind: 'sandbag', x: 315, y: 120, width: 64, height: 42 }),
+            Object.freeze({ id: 'boulder-north-east', type: 'circle', kind: 'rock', x: 565, y: 145, radius: 26 }),
+            Object.freeze({ id: 'boulder-west-2', type: 'circle', kind: 'rock', x: 255, y: 425, radius: 24 }),
+            Object.freeze({ id: 'crate-east-2', type: 'rect', kind: 'wreck', x: 625, y: 375, width: 54, height: 54 }),
+            Object.freeze({ id: 'boulder-east-2', type: 'circle', kind: 'rock', x: 715, y: 405, radius: 22 })
         ])
     }),
+
+    ENEMY_AI: Object.freeze({
+        STATES: Object.freeze({
+            PATROL: 'PATROL',
+            SUSPICIOUS: 'SUSPICIOUS',
+            PURSUIT: 'PURSUIT'
+        }),
+        INDICATOR_COLORS: Object.freeze({
+            PATROL: '#3ecf5e',
+            SUSPICIOUS: '#f0b429',
+            PURSUIT: '#e84848'
+        }),
+        DEFAULT_WIDTH: 40,
+        DEFAULT_HEIGHT: 50,
+        DEFAULT_SPEED: 88,
+        DEFAULT_PURSUIT_MULTIPLIER: 1.25,
+        DEFAULT_ROTATION_SPEED: 2.4,
+        DEFAULT_DETECTION_RANGE: 210,
+        DEFAULT_SUSPICION_RANGE: 260,
+        DEFAULT_FOV_RADIANS: Math.PI * 0.56,
+        SUSPICION_TO_PURSUIT_TIME: 0.45,
+        LOST_SIGHT_GRACE_TIME: 1.4,
+        COLORS: Object.freeze({
+            shadow: 'rgba(10, 14, 9, 0.42)',
+            trackBase: '#1b1d1b',
+            trackBorder: '#0f100f',
+            trackSegment: '#363331',
+            hullDark: '#4a2b27',
+            hullBase: '#633a34',
+            hullLight: '#7b4942',
+            hullEdge: 'rgba(235, 196, 188, 0.22)',
+            turretBase: '#72443d',
+            turretDark: '#4d2d28',
+            turretLight: '#8a554c',
+            cannonBase: '#3c3736',
+            cannonDark: '#23201f'
+        })
+    }),
+
+    GAME_STATES: Object.freeze({
+        PLAYING: 'PLAYING',
+        LEVEL_FAILED: 'LEVEL_FAILED'
+    }),
+
+    LEVELS: Object.freeze([
+        Object.freeze({
+            levelNumber: 1,
+            name: 'SECTOR 01 // OUTPOST APPROACH',
+            playerStart: Object.freeze({ x: 450, y: 536, angle: -Math.PI / 2 }),
+            staticObstacles: Object.freeze([
+                Object.freeze({ id: 'l1-concrete-w', type: 'rect', kind: 'concrete', x: 185, y: 270, width: 96, height: 34 }),
+                Object.freeze({ id: 'l1-container-e', type: 'rect', kind: 'container', x: 615, y: 210, width: 96, height: 34 }),
+                Object.freeze({ id: 'l1-sandbag-nw', type: 'rect', kind: 'sandbag', x: 312, y: 132, width: 62, height: 38 }),
+                Object.freeze({ id: 'l1-rock-ne', type: 'circle', kind: 'rock', x: 565, y: 145, radius: 26 }),
+                Object.freeze({ id: 'l1-rock-w2', type: 'circle', kind: 'rock', x: 245, y: 425, radius: 24 }),
+                Object.freeze({ id: 'l1-wreck-e2', type: 'rect', kind: 'wreck', x: 625, y: 375, width: 54, height: 54 }),
+                Object.freeze({ id: 'l1-rock-e2', type: 'circle', kind: 'rock', x: 715, y: 405, radius: 22 })
+            ]),
+            dangerousObstacles: Object.freeze([
+                Object.freeze({ id: 'l1-mine-1', type: 'circle', kind: 'landmine', x: 392, y: 335, radius: 14 }),
+                Object.freeze({ id: 'l1-barrel-1', type: 'circle', kind: 'barrel', x: 512, y: 268, radius: 16 }),
+                Object.freeze({ id: 'l1-trap-1', type: 'rect', kind: 'trap', x: 120, y: 365, width: 38, height: 32 }),
+                Object.freeze({ id: 'l1-hazard-1', type: 'rect', kind: 'hazard_barrier', x: 735, y: 295, width: 72, height: 22 })
+            ]),
+            movingObstacles: Object.freeze([
+                Object.freeze({
+                    id: 'l1-mover-truck',
+                    type: 'rect',
+                    kind: 'armored_truck',
+                    width: 66,
+                    height: 30,
+                    startX: 395,
+                    startY: 205,
+                    endX: 525,
+                    endY: 205,
+                    speed: 65,
+                    lethal: false
+                }),
+                Object.freeze({
+                    id: 'l1-mover-hazard',
+                    type: 'circle',
+                    kind: 'patrol_hazard',
+                    radius: 17,
+                    startX: 155,
+                    startY: 160,
+                    endX: 155,
+                    endY: 245,
+                    speed: 55,
+                    lethal: true
+                })
+            ]),
+            enemies: Object.freeze([
+                Object.freeze({
+                    id: 'l1-enemy-1',
+                    patrolPath: Object.freeze([
+                        Object.freeze({ x: 175, y: 88 }),
+                        Object.freeze({ x: 305, y: 88 })
+                    ]),
+                    speed: 78,
+                    rotationSpeed: 2.3,
+                    detectionRange: 205,
+                    suspicionRange: 250,
+                    fovRadians: Math.PI * 0.55,
+                    initialAngle: 0
+                }),
+                Object.freeze({
+                    id: 'l1-enemy-2',
+                    patrolPath: Object.freeze([
+                        Object.freeze({ x: 645, y: 92 }),
+                        Object.freeze({ x: 775, y: 92 }),
+                        Object.freeze({ x: 775, y: 155 }),
+                        Object.freeze({ x: 645, y: 155 })
+                    ]),
+                    speed: 84,
+                    rotationSpeed: 2.4,
+                    detectionRange: 210,
+                    suspicionRange: 255,
+                    fovRadians: Math.PI * 0.55,
+                    initialAngle: Math.PI
+                })
+            ])
+        }),
+        Object.freeze({
+            levelNumber: 2,
+            name: 'SECTOR 02 // MINEFIELD CORRIDOR',
+            playerStart: Object.freeze({ x: 450, y: 536, angle: -Math.PI / 2 }),
+            staticObstacles: Object.freeze([
+                Object.freeze({ id: 'l2-concrete-1', type: 'rect', kind: 'concrete', x: 250, y: 340, width: 100, height: 32 }),
+                Object.freeze({ id: 'l2-container-1', type: 'rect', kind: 'container', x: 550, y: 340, width: 100, height: 32 }),
+                Object.freeze({ id: 'l2-sandbag-1', type: 'rect', kind: 'sandbag', x: 385, y: 215, width: 130, height: 30 }),
+                Object.freeze({ id: 'l2-rock-1', type: 'circle', kind: 'rock', x: 165, y: 205, radius: 26 }),
+                Object.freeze({ id: 'l2-wreck-1', type: 'rect', kind: 'wreck', x: 705, y: 185, width: 56, height: 48 })
+            ]),
+            dangerousObstacles: Object.freeze([
+                Object.freeze({ id: 'l2-mine-1', type: 'circle', kind: 'landmine', x: 405, y: 405, radius: 14 }),
+                Object.freeze({ id: 'l2-mine-2', type: 'circle', kind: 'landmine', x: 495, y: 310, radius: 14 }),
+                Object.freeze({ id: 'l2-barrel-1', type: 'circle', kind: 'barrel', x: 340, y: 265, radius: 16 }),
+                Object.freeze({ id: 'l2-barrel-2', type: 'circle', kind: 'barrel', x: 560, y: 265, radius: 16 }),
+                Object.freeze({ id: 'l2-trap-1', type: 'rect', kind: 'trap', x: 205, y: 445, width: 42, height: 32 })
+            ]),
+            movingObstacles: Object.freeze([
+                Object.freeze({ id: 'l2-mover-1', type: 'rect', kind: 'armored_truck', width: 64, height: 30, startX: 300, startY: 155, endX: 600, endY: 155, speed: 82, lethal: false }),
+                Object.freeze({ id: 'l2-mover-2', type: 'circle', kind: 'patrol_hazard', radius: 17, startX: 195, startY: 270, endX: 195, endY: 400, speed: 70, lethal: true })
+            ]),
+            enemies: Object.freeze([
+                Object.freeze({ id: 'l2-enemy-1', patrolPath: Object.freeze([{ x: 140, y: 95 }, { x: 360, y: 95 }]), speed: 88, rotationSpeed: 2.5, detectionRange: 225, suspicionRange: 270, fovRadians: Math.PI * 0.58, initialAngle: 0 }),
+                Object.freeze({ id: 'l2-enemy-2', patrolPath: Object.freeze([{ x: 540, y: 95 }, { x: 760, y: 95 }]), speed: 88, rotationSpeed: 2.5, detectionRange: 225, suspicionRange: 270, fovRadians: Math.PI * 0.58, initialAngle: Math.PI })
+            ])
+        }),
+        Object.freeze({
+            levelNumber: 3,
+            name: 'SECTOR 03 // CONVOY INTERCEPT',
+            playerStart: Object.freeze({ x: 450, y: 536, angle: -Math.PI / 2 }),
+            staticObstacles: Object.freeze([
+                Object.freeze({ id: 'l3-container-w', type: 'rect', kind: 'container', x: 170, y: 255, width: 92, height: 38 }),
+                Object.freeze({ id: 'l3-container-e', type: 'rect', kind: 'container', x: 638, y: 255, width: 92, height: 38 }),
+                Object.freeze({ id: 'l3-concrete-c', type: 'rect', kind: 'concrete', x: 402, y: 310, width: 96, height: 32 }),
+                Object.freeze({ id: 'l3-rock-nw', type: 'circle', kind: 'rock', x: 300, y: 165, radius: 26 }),
+                Object.freeze({ id: 'l3-rock-ne', type: 'circle', kind: 'rock', x: 600, y: 165, radius: 26 }),
+                Object.freeze({ id: 'l3-wreck-s', type: 'rect', kind: 'wreck', x: 260, y: 415, width: 58, height: 42 })
+            ]),
+            dangerousObstacles: Object.freeze([
+                Object.freeze({ id: 'l3-mine-1', type: 'circle', kind: 'landmine', x: 355, y: 390, radius: 14 }),
+                Object.freeze({ id: 'l3-mine-2', type: 'circle', kind: 'landmine', x: 545, y: 390, radius: 14 }),
+                Object.freeze({ id: 'l3-barrel-1', type: 'circle', kind: 'barrel', x: 450, y: 235, radius: 16 }),
+                Object.freeze({ id: 'l3-hazard-w', type: 'rect', kind: 'hazard_barrier', x: 115, y: 345, width: 70, height: 22 }),
+                Object.freeze({ id: 'l3-hazard-e', type: 'rect', kind: 'hazard_barrier', x: 715, y: 345, width: 70, height: 22 }),
+                Object.freeze({ id: 'l3-trap-1', type: 'rect', kind: 'trap', x: 620, y: 430, width: 42, height: 32 })
+            ]),
+            movingObstacles: Object.freeze([
+                Object.freeze({ id: 'l3-mover-1', type: 'rect', kind: 'armored_truck', width: 66, height: 30, startX: 250, startY: 205, endX: 650, endY: 205, speed: 95, lethal: false }),
+                Object.freeze({ id: 'l3-mover-2', type: 'circle', kind: 'patrol_hazard', radius: 18, startX: 320, startY: 360, endX: 580, endY: 360, speed: 85, lethal: true }),
+                Object.freeze({ id: 'l3-mover-3', type: 'circle', kind: 'patrol_hazard', radius: 17, startX: 760, startY: 160, endX: 760, endY: 290, speed: 75, lethal: true })
+            ]),
+            enemies: Object.freeze([
+                Object.freeze({ id: 'l3-enemy-1', patrolPath: Object.freeze([{ x: 150, y: 92 }, { x: 410, y: 92 }]), speed: 95, rotationSpeed: 2.6, detectionRange: 235, suspicionRange: 280, fovRadians: Math.PI * 0.6, initialAngle: 0 }),
+                Object.freeze({ id: 'l3-enemy-2', patrolPath: Object.freeze([{ x: 490, y: 92 }, { x: 750, y: 92 }]), speed: 95, rotationSpeed: 2.6, detectionRange: 235, suspicionRange: 280, fovRadians: Math.PI * 0.6, initialAngle: Math.PI }),
+                Object.freeze({ id: 'l3-enemy-3', patrolPath: Object.freeze([{ x: 650, y: 150 }, { x: 780, y: 150 }]), speed: 90, rotationSpeed: 2.5, detectionRange: 220, suspicionRange: 265, fovRadians: Math.PI * 0.58, initialAngle: Math.PI })
+            ])
+        }),
+        Object.freeze({
+            levelNumber: 4,
+            name: 'SECTOR 04 // ARMORED GAUNTLET',
+            playerStart: Object.freeze({ x: 450, y: 536, angle: -Math.PI / 2 }),
+            staticObstacles: Object.freeze([
+                Object.freeze({ id: 'l4-concrete-1', type: 'rect', kind: 'concrete', x: 200, y: 385, width: 96, height: 34 }),
+                Object.freeze({ id: 'l4-concrete-2', type: 'rect', kind: 'concrete', x: 604, y: 385, width: 96, height: 34 }),
+                Object.freeze({ id: 'l4-sandbag-1', type: 'rect', kind: 'sandbag', x: 375, y: 270, width: 150, height: 32 }),
+                Object.freeze({ id: 'l4-container-w', type: 'rect', kind: 'container', x: 145, y: 185, width: 88, height: 38 }),
+                Object.freeze({ id: 'l4-container-e', type: 'rect', kind: 'container', x: 667, y: 185, width: 88, height: 38 }),
+                Object.freeze({ id: 'l4-rock-1', type: 'circle', kind: 'rock', x: 450, y: 165, radius: 26 })
+            ]),
+            dangerousObstacles: Object.freeze([
+                Object.freeze({ id: 'l4-mine-1', type: 'circle', kind: 'landmine', x: 335, y: 345, radius: 14 }),
+                Object.freeze({ id: 'l4-mine-2', type: 'circle', kind: 'landmine', x: 565, y: 345, radius: 14 }),
+                Object.freeze({ id: 'l4-mine-3', type: 'circle', kind: 'landmine', x: 450, y: 420, radius: 14 }),
+                Object.freeze({ id: 'l4-barrel-1', type: 'circle', kind: 'barrel', x: 275, y: 235, radius: 16 }),
+                Object.freeze({ id: 'l4-barrel-2', type: 'circle', kind: 'barrel', x: 625, y: 235, radius: 16 }),
+                Object.freeze({ id: 'l4-trap-1', type: 'rect', kind: 'trap', x: 130, y: 455, width: 42, height: 32 }),
+                Object.freeze({ id: 'l4-hazard-1', type: 'rect', kind: 'hazard_barrier', x: 715, y: 455, width: 72, height: 22 })
+            ]),
+            movingObstacles: Object.freeze([
+                Object.freeze({ id: 'l4-mover-1', type: 'rect', kind: 'armored_truck', width: 66, height: 30, startX: 220, startY: 325, endX: 680, endY: 325, speed: 105, lethal: false }),
+                Object.freeze({ id: 'l4-mover-2', type: 'circle', kind: 'patrol_hazard', radius: 18, startX: 250, startY: 135, endX: 650, endY: 135, speed: 95, lethal: true }),
+                Object.freeze({ id: 'l4-mover-3', type: 'circle', kind: 'patrol_hazard', radius: 17, startX: 120, startY: 250, endX: 120, endY: 365, speed: 80, lethal: true })
+            ]),
+            enemies: Object.freeze([
+                Object.freeze({ id: 'l4-enemy-1', patrolPath: Object.freeze([{ x: 150, y: 86 }, { x: 400, y: 86 }]), speed: 102, rotationSpeed: 2.7, detectionRange: 250, suspicionRange: 295, fovRadians: Math.PI * 0.62, initialAngle: 0 }),
+                Object.freeze({ id: 'l4-enemy-2', patrolPath: Object.freeze([{ x: 500, y: 86 }, { x: 750, y: 86 }]), speed: 102, rotationSpeed: 2.7, detectionRange: 250, suspicionRange: 295, fovRadians: Math.PI * 0.62, initialAngle: Math.PI }),
+                Object.freeze({ id: 'l4-enemy-3', patrolPath: Object.freeze([{ x: 260, y: 245 }, { x: 260, y: 360 }]), speed: 96, rotationSpeed: 2.6, detectionRange: 235, suspicionRange: 280, fovRadians: Math.PI * 0.6, initialAngle: Math.PI / 2 })
+            ])
+        }),
+        Object.freeze({
+            levelNumber: 5,
+            name: 'SECTOR 05 // IRON CITADEL',
+            playerStart: Object.freeze({ x: 450, y: 536, angle: -Math.PI / 2 }),
+            staticObstacles: Object.freeze([
+                Object.freeze({ id: 'l5-concrete-1', type: 'rect', kind: 'concrete', x: 220, y: 390, width: 92, height: 32 }),
+                Object.freeze({ id: 'l5-concrete-2', type: 'rect', kind: 'concrete', x: 588, y: 390, width: 92, height: 32 }),
+                Object.freeze({ id: 'l5-container-1', type: 'rect', kind: 'container', x: 150, y: 220, width: 96, height: 36 }),
+                Object.freeze({ id: 'l5-container-2', type: 'rect', kind: 'container', x: 654, y: 220, width: 96, height: 36 }),
+                Object.freeze({ id: 'l5-sandbag-c', type: 'rect', kind: 'sandbag', x: 392, y: 265, width: 116, height: 34 }),
+                Object.freeze({ id: 'l5-wreck-1', type: 'rect', kind: 'wreck', x: 315, y: 155, width: 54, height: 42 }),
+                Object.freeze({ id: 'l5-rock-1', type: 'circle', kind: 'rock', x: 560, y: 175, radius: 26 })
+            ]),
+            dangerousObstacles: Object.freeze([
+                Object.freeze({ id: 'l5-mine-1', type: 'circle', kind: 'landmine', x: 360, y: 345, radius: 14 }),
+                Object.freeze({ id: 'l5-mine-2', type: 'circle', kind: 'landmine', x: 540, y: 345, radius: 14 }),
+                Object.freeze({ id: 'l5-mine-3', type: 'circle', kind: 'landmine', x: 450, y: 375, radius: 14 }),
+                Object.freeze({ id: 'l5-barrel-1', type: 'circle', kind: 'barrel', x: 295, y: 280, radius: 16 }),
+                Object.freeze({ id: 'l5-barrel-2', type: 'circle', kind: 'barrel', x: 605, y: 280, radius: 16 }),
+                Object.freeze({ id: 'l5-trap-1', type: 'rect', kind: 'trap', x: 145, y: 455, width: 44, height: 32 }),
+                Object.freeze({ id: 'l5-trap-2', type: 'rect', kind: 'trap', x: 710, y: 455, width: 44, height: 32 }),
+                Object.freeze({ id: 'l5-hazard-1', type: 'rect', kind: 'hazard_barrier', x: 412, y: 195, width: 76, height: 22 })
+            ]),
+            movingObstacles: Object.freeze([
+                Object.freeze({ id: 'l5-mover-1', type: 'rect', kind: 'armored_truck', width: 66, height: 30, startX: 200, startY: 325, endX: 700, endY: 325, speed: 118, lethal: false }),
+                Object.freeze({ id: 'l5-mover-2', type: 'circle', kind: 'patrol_hazard', radius: 18, startX: 195, startY: 130, endX: 705, endY: 130, speed: 110, lethal: true }),
+                Object.freeze({ id: 'l5-mover-3', type: 'circle', kind: 'patrol_hazard', radius: 17, startX: 120, startY: 270, endX: 120, endY: 370, speed: 90, lethal: true }),
+                Object.freeze({ id: 'l5-mover-4', type: 'circle', kind: 'patrol_hazard', radius: 17, startX: 780, startY: 270, endX: 780, endY: 370, speed: 90, lethal: true })
+            ]),
+            enemies: Object.freeze([
+                Object.freeze({ id: 'l5-enemy-1', patrolPath: Object.freeze([{ x: 135, y: 84 }, { x: 390, y: 84 }]), speed: 110, rotationSpeed: 2.8, detectionRange: 265, suspicionRange: 310, fovRadians: Math.PI * 0.65, initialAngle: 0 }),
+                Object.freeze({ id: 'l5-enemy-2', patrolPath: Object.freeze([{ x: 510, y: 84 }, { x: 765, y: 84 }]), speed: 110, rotationSpeed: 2.8, detectionRange: 265, suspicionRange: 310, fovRadians: Math.PI * 0.65, initialAngle: Math.PI }),
+                Object.freeze({ id: 'l5-enemy-3', patrolPath: Object.freeze([{ x: 255, y: 230 }, { x: 255, y: 360 }]), speed: 105, rotationSpeed: 2.7, detectionRange: 245, suspicionRange: 290, fovRadians: Math.PI * 0.62, initialAngle: Math.PI / 2 }),
+                Object.freeze({ id: 'l5-enemy-4', patrolPath: Object.freeze([{ x: 645, y: 230 }, { x: 645, y: 360 }]), speed: 105, rotationSpeed: 2.7, detectionRange: 245, suspicionRange: 290, fovRadians: Math.PI * 0.62, initialAngle: Math.PI / 2 })
+            ])
+        })
+    ]),
 
     DEFAULT_SETTINGS: Object.freeze({
         soundEnabled: true,

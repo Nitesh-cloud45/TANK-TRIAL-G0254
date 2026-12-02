@@ -552,5 +552,362 @@
         }
     }
 
+    /**
+     * Enemy Tank entity with Patrol, Suspicious/Detection, and Pursuit AI states.
+     * Shares geometric proportions and boundary/obstacle compatibility with Tank.
+     */
+    class EnemyTank {
+        /**
+         * @param {object} enemyCfg - Per-enemy level blueprint.
+         * @param {object} [config] - Global GAME_CONFIG object.
+         */
+        constructor(enemyCfg, config = GAME_CONFIG) {
+            const aiCfg = (config && config.ENEMY_AI) || {};
+            this.config = config;
+            this.aiConfig = aiCfg;
+            this.colors = aiCfg.COLORS || {};
+            this.indicatorColors = aiCfg.INDICATOR_COLORS || {
+                PATROL: '#3ecf5e',
+                SUSPICIOUS: '#f0b429',
+                PURSUIT: '#e84848'
+            };
+
+            this.id = enemyCfg.id || 'enemy';
+            this.width = enemyCfg.width ?? aiCfg.DEFAULT_WIDTH ?? 40;
+            this.height = enemyCfg.height ?? aiCfg.DEFAULT_HEIGHT ?? 50;
+            this.cannonTipOffset = 36;
+            this.cannonHalfWidth = 3.5;
+
+            this.patrolPath = Array.isArray(enemyCfg.patrolPath) && enemyCfg.patrolPath.length > 0
+                ? enemyCfg.patrolPath.map((pt) => ({ x: pt.x, y: pt.y }))
+                : [{ x: enemyCfg.x ?? 450, y: enemyCfg.y ?? 100 }];
+
+            this.initialAngle = enemyCfg.initialAngle ?? 0;
+            this.speed = enemyCfg.speed ?? aiCfg.DEFAULT_SPEED ?? 88;
+            this.pursuitSpeed = this.speed * (aiCfg.DEFAULT_PURSUIT_MULTIPLIER ?? 1.25);
+            this.rotationSpeed = enemyCfg.rotationSpeed ?? aiCfg.DEFAULT_ROTATION_SPEED ?? 2.4;
+
+            this.detectionRange = enemyCfg.detectionRange ?? aiCfg.DEFAULT_DETECTION_RANGE ?? 210;
+            this.suspicionRange = enemyCfg.suspicionRange ?? aiCfg.DEFAULT_SUSPICION_RANGE ?? 260;
+            this.fovRadians = enemyCfg.fovRadians ?? aiCfg.DEFAULT_FOV_RADIANS ?? (Math.PI * 0.56);
+            this.suspicionToPursuitTime = aiCfg.SUSPICION_TO_PURSUIT_TIME ?? 0.45;
+            this.lostSightGraceTime = aiCfg.LOST_SIGHT_GRACE_TIME ?? 1.4;
+
+            this.reset();
+        }
+
+        /**
+         * Resets enemy tank position, patrol index, and AI state.
+         */
+        reset() {
+            const start = this.patrolPath[0];
+            this.x = start.x;
+            this.y = start.y;
+            this.angle = this.initialAngle;
+            this.turretAngle = 0;
+            this.velocity = 0;
+
+            this.waypointIndex = this.patrolPath.length > 1 ? 1 : 0;
+            this.aiState = (this.aiConfig.STATES && this.aiConfig.STATES.PATROL) || 'PATROL';
+            this.suspicionTimer = 0;
+            this.lostSightTimer = 0;
+            this.lastSeenX = this.x;
+            this.lastSeenY = this.y;
+            this.hasLineOfSight = false;
+        }
+
+        /**
+         * Computes rotated world extents for boundary clamping.
+         * @returns {{ minOffsetX: number, maxOffsetX: number, minOffsetY: number, maxOffsetY: number }}
+         */
+        getRotatedExtents() {
+            const halfLength = this.height * 0.5;
+            const halfWidth = this.width * 0.5;
+            const cosH = Math.cos(this.angle);
+            const sinH = Math.sin(this.angle);
+            const hullExtentX = Math.abs(halfLength * cosH) + Math.abs(halfWidth * sinH);
+            const hullExtentY = Math.abs(halfLength * sinH) + Math.abs(halfWidth * cosH);
+
+            const cosT = Math.cos(this.angle + this.turretAngle);
+            const sinT = Math.sin(this.angle + this.turretAngle);
+            const tip = this.cannonTipOffset;
+            const cHalf = this.cannonHalfWidth;
+            const tipDx1 = tip * cosT - cHalf * sinT;
+            const tipDy1 = tip * sinT + cHalf * cosT;
+            const tipDx2 = tip * cosT + cHalf * sinT;
+            const tipDy2 = tip * sinT - cHalf * cosT;
+
+            return {
+                minOffsetX: Math.min(-hullExtentX, tipDx1, tipDx2),
+                maxOffsetX: Math.max(hullExtentX, tipDx1, tipDx2),
+                minOffsetY: Math.min(-hullExtentY, tipDy1, tipDy2),
+                maxOffsetY: Math.max(hullExtentY, tipDy1, tipDy2)
+            };
+        }
+
+        /**
+         * Smoothly rotates toward a target angle within max delta rotation.
+         * @param {number} targetAngle
+         * @param {number} deltaTime
+         * @returns {number} Remaining angular difference in radians.
+         */
+        rotateToward(targetAngle, deltaTime) {
+            const diff = normalizeAngle(targetAngle - this.angle);
+            const maxStep = this.rotationSpeed * deltaTime;
+            if (Math.abs(diff) <= maxStep) {
+                this.angle = normalizeAngle(targetAngle);
+                return 0;
+            }
+            this.angle = normalizeAngle(this.angle + Math.sign(diff) * maxStep);
+            return diff - Math.sign(diff) * maxStep;
+        }
+
+        /**
+         * Evaluates whether the player lies inside FOV + range and has unobstructed line of sight.
+         * @param {Tank} playerTank
+         * @param {CollisionSystem} collision
+         * @param {Array<object>} staticObstacles
+         * @returns {{ inDetectionCone: boolean, inSuspicionCone: boolean, dist: number, lineOfSight: boolean }}
+         */
+        sensePlayer(playerTank, collision, staticObstacles) {
+            const dx = playerTank.x - this.x;
+            const dy = playerTank.y - this.y;
+            const dist = Math.hypot(dx, dy);
+
+            if (dist > this.suspicionRange) {
+                return { inDetectionCone: false, inSuspicionCone: false, dist, lineOfSight: false };
+            }
+
+            const angleToPlayer = Math.atan2(dy, dx);
+            const angleDiff = Math.abs(normalizeAngle(angleToPlayer - this.angle));
+            const halfFov = this.fovRadians * 0.5;
+
+            if (angleDiff > halfFov) {
+                return { inDetectionCone: false, inSuspicionCone: false, dist, lineOfSight: false };
+            }
+
+            const lineOfSight = collision && typeof collision.hasLineOfSight === 'function'
+                ? collision.hasLineOfSight(this.x, this.y, playerTank.x, playerTank.y, staticObstacles)
+                : true;
+
+            if (!lineOfSight) {
+                return { inDetectionCone: false, inSuspicionCone: false, dist, lineOfSight: false };
+            }
+
+            return {
+                inDetectionCone: dist <= this.detectionRange,
+                inSuspicionCone: dist <= this.suspicionRange,
+                dist,
+                lineOfSight: true
+            };
+        }
+
+        /**
+         * Updates AI state transitions (PATROL -> SUSPICIOUS -> PURSUIT), movement, and collision avoidance.
+         * @param {number} deltaTime
+         * @param {Tank} playerTank
+         * @param {CollisionSystem} collision
+         * @param {Array<object>} staticObstacles
+         */
+        update(deltaTime, playerTank, collision, staticObstacles) {
+            if (!playerTank || typeof deltaTime !== 'number' || deltaTime <= 0) {
+                return;
+            }
+
+            const STATES = this.aiConfig.STATES || {
+                PATROL: 'PATROL',
+                SUSPICIOUS: 'SUSPICIOUS',
+                PURSUIT: 'PURSUIT'
+            };
+
+            const sense = this.sensePlayer(playerTank, collision, staticObstacles);
+            this.hasLineOfSight = sense.lineOfSight;
+
+            if (sense.inDetectionCone) {
+                this.lastSeenX = playerTank.x;
+                this.lastSeenY = playerTank.y;
+                this.lostSightTimer = this.lostSightGraceTime;
+
+                if (this.aiState === STATES.PURSUIT) {
+                    this.suspicionTimer = this.suspicionToPursuitTime;
+                } else {
+                    this.aiState = STATES.SUSPICIOUS;
+                    this.suspicionTimer += deltaTime;
+                    if (this.suspicionTimer >= this.suspicionToPursuitTime || sense.dist <= this.detectionRange * 0.72) {
+                        this.aiState = STATES.PURSUIT;
+                    }
+                }
+            } else if (sense.inSuspicionCone) {
+                this.lastSeenX = playerTank.x;
+                this.lastSeenY = playerTank.y;
+                this.lostSightTimer = this.lostSightGraceTime;
+                if (this.aiState === STATES.PATROL) {
+                    this.aiState = STATES.SUSPICIOUS;
+                }
+            } else if (this.aiState === STATES.PURSUIT || this.aiState === STATES.SUSPICIOUS) {
+                this.lostSightTimer -= deltaTime;
+                if (this.lostSightTimer > 0) {
+                    this.aiState = STATES.SUSPICIOUS;
+                } else {
+                    this.aiState = STATES.PATROL;
+                    this.suspicionTimer = 0;
+                    this.lostSightTimer = 0;
+                }
+            }
+
+            // Determine steering target and movement speed for current AI state
+            let targetX = this.x;
+            let targetY = this.y;
+            let moveSpeed = this.speed;
+
+            if (this.aiState === STATES.PURSUIT) {
+                targetX = playerTank.x;
+                targetY = playerTank.y;
+                moveSpeed = this.pursuitSpeed;
+            } else if (this.aiState === STATES.SUSPICIOUS) {
+                targetX = this.lastSeenX;
+                targetY = this.lastSeenY;
+                moveSpeed = this.speed * 0.78;
+            } else {
+                const wp = this.patrolPath[this.waypointIndex] || this.patrolPath[0];
+                targetX = wp.x;
+                targetY = wp.y;
+                if (Math.hypot(targetX - this.x, targetY - this.y) <= 10 && this.patrolPath.length > 1) {
+                    this.waypointIndex = (this.waypointIndex + 1) % this.patrolPath.length;
+                    const nextWp = this.patrolPath[this.waypointIndex];
+                    targetX = nextWp.x;
+                    targetY = nextWp.y;
+                }
+            }
+
+            const distToTarget = Math.hypot(targetX - this.x, targetY - this.y);
+            if (distToTarget > 4) {
+                const desiredAngle = Math.atan2(targetY - this.y, targetX - this.x);
+                const remainingDiff = this.rotateToward(desiredAngle, deltaTime);
+
+                // Drive forward once roughly aligned with target (or slow-turn when close)
+                const alignFactor = Math.abs(remainingDiff) < Math.PI * 0.45 ? 1 : 0.25;
+                // Maintain a clean standoff distance in pursuit so enemies don't overlap player awkwardly
+                const shouldAdvance = this.aiState !== STATES.PURSUIT || distToTarget > 46;
+
+                if (shouldAdvance) {
+                    this.velocity = moveSpeed * alignFactor;
+                    const prevX = this.x;
+                    const prevY = this.y;
+
+                    this.x += Math.cos(this.angle) * this.velocity * deltaTime;
+                    this.y += Math.sin(this.angle) * this.velocity * deltaTime;
+
+                    if (collision && typeof collision.resolveEntityObstacles === 'function') {
+                        collision.resolveEntityObstacles(this, staticObstacles);
+                    }
+
+                    // Gentle obstacle steering if blocked while pursuing
+                    if (Math.hypot(this.x - prevX, this.y - prevY) < this.velocity * deltaTime * 0.25 &&
+                        this.aiState === STATES.PURSUIT) {
+                        this.angle = normalizeAngle(this.angle + this.rotationSpeed * deltaTime * 0.75);
+                    }
+                } else {
+                    this.velocity = 0;
+                }
+            } else {
+                this.velocity = 0;
+            }
+        }
+
+        /**
+         * Renders the enemy tank, its subtle tactical FOV vision cone, and its state indicator.
+         * @param {CanvasRenderingContext2D} ctx
+         */
+        render(ctx) {
+            if (!ctx) {
+                return;
+            }
+
+            const stateColor = this.indicatorColors[this.aiState] || '#3ecf5e';
+            const range = this.aiState === 'PATROL' ? this.detectionRange : this.suspicionRange;
+
+            // Subtle semi-transparent vision cone
+            ctx.save();
+            ctx.translate(this.x, this.y);
+            ctx.rotate(this.angle);
+
+            ctx.fillStyle = this.aiState === 'PURSUIT'
+                ? 'rgba(232, 72, 72, 0.12)'
+                : this.aiState === 'SUSPICIOUS'
+                    ? 'rgba(240, 180, 41, 0.10)'
+                    : 'rgba(62, 207, 94, 0.07)';
+            ctx.strokeStyle = this.aiState === 'PURSUIT'
+                ? 'rgba(232, 72, 72, 0.28)'
+                : this.aiState === 'SUSPICIOUS'
+                    ? 'rgba(240, 180, 41, 0.24)'
+                    : 'rgba(62, 207, 94, 0.16)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.arc(0, 0, range, -this.fovRadians * 0.5, this.fovRadians * 0.5);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Enemy shadow, tracks, hull, and turret (reusing shared tank geometry helpers)
+            drawTankShadow(ctx, this.height, this.width, this.colors);
+            drawTankTracks(ctx, this.height, this.width, {
+                trackBase: this.colors.trackBase,
+                trackBorder: this.colors.trackBorder,
+                trackSegment: this.colors.trackSegment,
+                trackHighlight: '#554c49'
+            });
+            drawTankHull(ctx, this.height, this.width, {
+                hullLight: this.colors.hullLight,
+                hullBase: this.colors.hullBase,
+                hullDark: this.colors.hullDark,
+                trackBorder: this.colors.trackBorder,
+                hullEdge: this.colors.hullEdge,
+                hullSeam: 'rgba(22, 14, 14, 0.55)',
+                accentStripe: stateColor,
+                headlight: '#e8b38b',
+                engineVent: '#221817',
+                cannonDark: this.colors.cannonDark
+            });
+            drawTankTurret(ctx, this.turretAngle, {
+                cannonLight: '#685957',
+                cannonBase: this.colors.cannonBase,
+                cannonDark: this.colors.cannonDark,
+                trackBorder: this.colors.trackBorder,
+                turretLight: this.colors.turretLight,
+                turretBase: this.colors.turretBase,
+                turretDark: this.colors.turretDark,
+                hullEdge: this.colors.hullEdge,
+                hatchBase: '#4f2f2b',
+                hatchRim: '#8a5951',
+                hullSeam: 'rgba(22, 14, 14, 0.55)'
+            });
+
+            ctx.restore();
+
+            // Clean floating detection beacon (Green / Yellow / Red) above enemy tank
+            ctx.save();
+            const badgeY = this.y - 31;
+            ctx.fillStyle = 'rgba(18, 22, 18, 0.82)';
+            ctx.beginPath();
+            ctx.arc(this.x, badgeY, 6.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = stateColor;
+            ctx.beginPath();
+            ctx.arc(this.x, badgeY, 4.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.arc(this.x, badgeY, 6.5, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+        }
+    }
+
     globalScope.Tank = Tank;
+    globalScope.EnemyTank = EnemyTank;
 })(window);

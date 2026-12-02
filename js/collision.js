@@ -317,17 +317,123 @@
         }
 
         /**
-         * Resolves tank collisions against all solid battlefield obstacles using
+         * Checks whether a line segment (x1, y1) -> (x2, y2) is unobstructed by static obstacles.
+         * Uses zero-allocation segment-vs-AABB and segment-vs-circle intersection tests.
+         * @param {number} x1
+         * @param {number} y1
+         * @param {number} x2
+         * @param {number} y2
+         * @param {Array<object>} [staticObstacles]
+         * @returns {boolean}
+         */
+        hasLineOfSight(x1, y1, x2, y2, staticObstacles = this.obstacles) {
+            if (!staticObstacles || staticObstacles.length === 0) {
+                return true;
+            }
+
+            const dx = x2 - x1;
+            const dy = y2 - y1;
+            const segLenSq = dx * dx + dy * dy;
+            if (segLenSq < 1e-6) {
+                return true;
+            }
+
+            for (let i = 0; i < staticObstacles.length; i += 1) {
+                const obs = staticObstacles[i];
+                if (obs.type === 'circle') {
+                    // Closest point on segment [0, 1] to circle center
+                    const t = Math.min(Math.max(((obs.x - x1) * dx + (obs.y - y1) * dy) / segLenSq, 0), 1);
+                    const closestX = x1 + t * dx;
+                    const closestY = y1 + t * dy;
+                    const distSq = (obs.x - closestX) * (obs.x - closestX) + (obs.y - closestY) * (obs.y - closestY);
+                    if (distSq <= obs.radius * obs.radius) {
+                        return false;
+                    }
+                } else {
+                    // Slab method for segment vs axis-aligned rectangle
+                    let tMin = 0;
+                    let tMax = 1;
+                    const minX = obs.x;
+                    const maxX = obs.x + obs.width;
+                    const minY = obs.y;
+                    const maxY = obs.y + obs.height;
+
+                    if (Math.abs(dx) < 1e-8) {
+                        if (x1 < minX || x1 > maxX) continue;
+                    } else {
+                        const invDx = 1 / dx;
+                        let t1 = (minX - x1) * invDx;
+                        let t2 = (maxX - x1) * invDx;
+                        if (t1 > t2) {
+                            const tmp = t1;
+                            t1 = t2;
+                            t2 = tmp;
+                        }
+                        tMin = Math.max(tMin, t1);
+                        tMax = Math.min(tMax, t2);
+                        if (tMin > tMax) continue;
+                    }
+
+                    if (Math.abs(dy) < 1e-8) {
+                        if (y1 < minY || y1 > maxY) continue;
+                    } else {
+                        const invDy = 1 / dy;
+                        let t1 = (minY - y1) * invDy;
+                        let t2 = (maxY - y1) * invDy;
+                        if (t1 > t2) {
+                            const tmp = t1;
+                            t1 = t2;
+                            t2 = tmp;
+                        }
+                        tMin = Math.max(tMin, t1);
+                        tMax = Math.min(tMax, t2);
+                        if (tMin > tMax) continue;
+                    }
+
+                    if (tMin <= tMax) {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        /**
+         * Returns the first obstacle in a list colliding with the tank, or null.
+         * Does not mutate tank position or velocity.
+         * @param {Tank} tank
+         * @param {Array<object>} obstacleList
+         * @returns {object | null}
+         */
+        findFirstCollidingObstacle(tank, obstacleList) {
+            if (!tank || !obstacleList || obstacleList.length === 0) {
+                return null;
+            }
+
+            for (let i = 0; i < obstacleList.length; i += 1) {
+                const obstacle = obstacleList[i];
+                if (this.checkTankObstacleCollision(tank, obstacle)) {
+                    return obstacle;
+                }
+            }
+
+            return null;
+        }
+
+        /**
+         * Resolves tank collisions against a list of solid obstacles using
          * multi-pass MTV separation and velocity damping on head-on impacts.
          * @param {Tank} tank
+         * @param {Array<object>} [obstacleList]
          * @returns {{ collided: boolean, hitIds: Array<string> }}
          */
-        resolveTankObstacles(tank) {
+        resolveTankObstacles(tank, obstacleList = this.obstacles) {
             const result = this._obstacleResult;
             result.collided = false;
             result.hitIds.length = 0;
 
-            if (!tank || this.obstacles.length === 0) {
+            if (!tank || !obstacleList || obstacleList.length === 0) {
                 return result;
             }
 
@@ -336,8 +442,8 @@
             for (let pass = 0; pass < maxIterations; pass += 1) {
                 let movedInPass = false;
 
-                for (let i = 0; i < this.obstacles.length; i += 1) {
-                    const obstacle = this.obstacles[i];
+                for (let i = 0; i < obstacleList.length; i += 1) {
+                    const obstacle = obstacleList[i];
                     if (!this.checkTankObstacleCollision(tank, obstacle)) {
                         continue;
                     }
@@ -377,6 +483,21 @@
             }
 
             return result;
+        }
+
+        /**
+         * Resolves physical collisions for any tank-like entity (player or enemy)
+         * against static obstacles and battlefield boundaries.
+         * @param {object} entity
+         * @param {Array<object>} [staticObstacles]
+         */
+        resolveEntityObstacles(entity, staticObstacles = this.obstacles) {
+            this.resolveTankObstacles(entity, staticObstacles);
+            const boundsResult = this.constrainTankToBounds(entity);
+            if (boundsResult.clampedX || boundsResult.clampedY) {
+                this.resolveTankObstacles(entity, staticObstacles);
+                this.constrainTankToBounds(entity);
+            }
         }
 
         /**
