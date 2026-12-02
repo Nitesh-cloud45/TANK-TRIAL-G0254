@@ -6,7 +6,7 @@
 const GAME_CONFIG = Object.freeze({
     GAME_TITLE: 'TANK TRIAL',
     GAME_ID: 'G0254',
-    PHASE_LABEL: 'PHASE 8 // MOVEMENT & PHYSICS',
+    PHASE_LABEL: 'PHASE 9 // COLLISION DETECTION',
 
     CANVAS_WIDTH: 900,
     CANVAS_HEIGHT: 600,
@@ -125,6 +125,29 @@ const GAME_CONFIG = Object.freeze({
         MIN_Y: 0,
         MAX_X: 900,
         MAX_Y: 600
+    }),
+
+    OBSTACLES: Object.freeze({
+        COLORS: Object.freeze({
+            shadow: 'rgba(10, 14, 9, 0.45)',
+            concreteLight: '#6b7166',
+            concreteBase: '#53584f',
+            concreteDark: '#3b3f38',
+            border: '#1c201b',
+            bevel: 'rgba(224, 232, 214, 0.22)',
+            hazardStripe: 'rgba(212, 167, 44, 0.78)',
+            steelLight: '#6e756f',
+            steelDark: '#343934'
+        }),
+        LAYOUT: Object.freeze([
+            Object.freeze({ id: 'barrier-west-1', type: 'rect', x: 185, y: 270, width: 96, height: 34 }),
+            Object.freeze({ id: 'barrier-east-1', type: 'rect', x: 615, y: 210, width: 96, height: 34 }),
+            Object.freeze({ id: 'block-north-west', type: 'rect', x: 315, y: 120, width: 64, height: 42 }),
+            Object.freeze({ id: 'boulder-north-east', type: 'circle', x: 565, y: 145, radius: 26 }),
+            Object.freeze({ id: 'boulder-west-2', type: 'circle', x: 255, y: 425, radius: 24 }),
+            Object.freeze({ id: 'crate-east-2', type: 'rect', x: 625, y: 375, width: 54, height: 54 }),
+            Object.freeze({ id: 'boulder-east-2', type: 'circle', x: 715, y: 405, radius: 22 })
+        ])
     }),
 
     DEFAULT_SETTINGS: Object.freeze({

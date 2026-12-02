@@ -739,12 +739,110 @@
 
         if (loopState.tank && loopState.input && typeof loopState.tank.update === 'function') {
             loopState.tank.update(deltaTime, loopState.input);
-            if (loopState.collision && typeof loopState.collision.constrainTankToBounds === 'function') {
-                loopState.collision.constrainTankToBounds(loopState.tank);
+            if (loopState.collision) {
+                if (typeof loopState.collision.resolveTankCollisions === 'function') {
+                    loopState.collision.resolveTankCollisions(loopState.tank);
+                } else if (typeof loopState.collision.constrainTankToBounds === 'function') {
+                    loopState.collision.constrainTankToBounds(loopState.tank);
+                }
             }
         }
 
-        // Future phases will handle obstacles, checkpoints, hazards, and level progression here.
+        // Future phases will handle checkpoints, hazards, and level progression here.
+    }
+
+    /**
+     * Renders solid rectangular barriers and circular anti-tank obstacles above terrain.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {Array<object>} obstacles
+     * @param {object} colors
+     */
+    function renderSolidObstacles(ctx, obstacles, colors) {
+        if (!obstacles || obstacles.length === 0 || !colors) {
+            return;
+        }
+
+        ctx.save();
+
+        for (let i = 0; i < obstacles.length; i += 1) {
+            const obs = obstacles[i];
+
+            if (obs.type === 'circle') {
+                // Ground shadow
+                ctx.fillStyle = colors.shadow;
+                ctx.beginPath();
+                ctx.arc(obs.x + 3, obs.y + 4, obs.radius + 1, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Armoured circular boulder / steel barricade base
+                const grad = ctx.createRadialGradient(
+                    obs.x - obs.radius * 0.3,
+                    obs.y - obs.radius * 0.3,
+                    2,
+                    obs.x,
+                    obs.y,
+                    obs.radius
+                );
+                grad.addColorStop(0, colors.steelLight);
+                grad.addColorStop(0.65, colors.concreteBase);
+                grad.addColorStop(1, colors.steelDark);
+
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(obs.x, obs.y, obs.radius, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = colors.border;
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                // Reinforced anti-tank steel cross brace
+                const brace = obs.radius * 0.56;
+                ctx.strokeStyle = colors.steelDark;
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(obs.x - brace, obs.y - brace);
+                ctx.lineTo(obs.x + brace, obs.y + brace);
+                ctx.moveTo(obs.x + brace, obs.y - brace);
+                ctx.lineTo(obs.x - brace, obs.y + brace);
+                ctx.stroke();
+
+                ctx.fillStyle = colors.hazardStripe;
+                ctx.beginPath();
+                ctx.arc(obs.x, obs.y, 4, 0, Math.PI * 2);
+                ctx.fill();
+            } else {
+                // Ground shadow
+                ctx.fillStyle = colors.shadow;
+                ctx.fillRect(obs.x + 4, obs.y + 5, obs.width, obs.height);
+
+                // Reinforced concrete barrier / bunker block
+                const grad = ctx.createLinearGradient(obs.x, obs.y, obs.x, obs.y + obs.height);
+                grad.addColorStop(0, colors.concreteLight);
+                grad.addColorStop(0.55, colors.concreteBase);
+                grad.addColorStop(1, colors.concreteDark);
+
+                ctx.fillStyle = grad;
+                ctx.fillRect(obs.x, obs.y, obs.width, obs.height);
+
+                ctx.strokeStyle = colors.border;
+                ctx.lineWidth = 2;
+                ctx.strokeRect(obs.x, obs.y, obs.width, obs.height);
+
+                // Top bevel & corner tactical caution stripes
+                ctx.strokeStyle = colors.bevel;
+                ctx.lineWidth = 1;
+                ctx.strokeRect(obs.x + 2, obs.y + 2, obs.width - 4, obs.height - 4);
+
+                ctx.fillStyle = colors.hazardStripe;
+                ctx.fillRect(obs.x + 4, obs.y + 4, 8, 4);
+                ctx.fillRect(obs.x + obs.width - 12, obs.y + 4, 8, 4);
+                ctx.fillRect(obs.x + 4, obs.y + obs.height - 8, 8, 4);
+                ctx.fillRect(obs.x + obs.width - 12, obs.y + obs.height - 8, 8, 4);
+            }
+        }
+
+        ctx.restore();
     }
 
     /**
@@ -758,7 +856,8 @@
             BACKGROUND_COLORS,
             GAME_TITLE,
             GAME_ID,
-            LOOP
+            LOOP,
+            OBSTACLES
         } = GAME_CONFIG;
 
         ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
@@ -767,7 +866,12 @@
             ctx.drawImage(loopState.terrainCache, 0, 0);
         }
 
-        // Render player tank above the battlefield terrain
+        // Render solid obstacles above terrain and below player tank
+        if (loopState.collision && typeof loopState.collision.getObstacles === 'function') {
+            renderSolidObstacles(ctx, loopState.collision.getObstacles(), OBSTACLES ? OBSTACLES.COLORS : null);
+        }
+
+        // Render player tank above the battlefield terrain and obstacles
         if (loopState.tank && typeof loopState.tank.render === 'function') {
             loopState.tank.render(ctx);
         }
@@ -915,6 +1019,9 @@
                 canvasWidth: loopState.canvas.width,
                 canvasHeight: loopState.canvas.height,
                 terrainCached: Boolean(loopState.terrainCache),
+                obstacleCount: loopState.collision && typeof loopState.collision.getObstacles === 'function'
+                    ? loopState.collision.getObstacles().length
+                    : 0,
                 inputState: loopState.input ? loopState.input.getControlState() : null,
                 tankState: loopState.tank ? {
                     x: loopState.tank.x,
