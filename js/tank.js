@@ -391,6 +391,8 @@
             this.health = config.INITIAL_PLAYER_HEALTH;
             this.maxHealth = config.INITIAL_PLAYER_HEALTH;
             this.damageFlashTimer = 0;
+            this.respawnEffectTimer = 0;
+            this.respawnEffectDuration = 1.1;
 
             // Visual configuration kept separate from coordinates
             this.colors = tankCfg.COLORS || {};
@@ -410,6 +412,26 @@
             this.angularVelocity = 0;
             this.health = this.maxHealth;
             this.damageFlashTimer = 0;
+            this.respawnEffectTimer = 0;
+        }
+
+        /**
+         * Restores the tank cleanly to a saved checkpoint or level spawn point with a respawn effect.
+         * @param {number} x
+         * @param {number} y
+         * @param {number} angle
+         */
+        respawnAt(x, y, angle) {
+            const tankCfg = this.config.TANK || {};
+            this.x = x;
+            this.y = y;
+            this.angle = typeof angle === 'number' ? angle : (tankCfg.INITIAL_ROTATION ?? -Math.PI / 2);
+            this.turretAngle = tankCfg.INITIAL_TURRET_ANGLE ?? 0;
+            this.velocity = 0;
+            this.angularVelocity = 0;
+            this.health = this.maxHealth;
+            this.damageFlashTimer = 0;
+            this.respawnEffectTimer = this.respawnEffectDuration;
         }
 
         /**
@@ -447,6 +469,9 @@
 
             if (this.damageFlashTimer > 0) {
                 this.damageFlashTimer = Math.max(0, this.damageFlashTimer - deltaTime);
+            }
+            if (this.respawnEffectTimer > 0) {
+                this.respawnEffectTimer = Math.max(0, this.respawnEffectTimer - deltaTime);
             }
 
             if (!input) {
@@ -588,7 +613,36 @@
                 ctx.fill();
             }
 
+            // Brief respawn pulse shimmer on the hull
+            if (this.respawnEffectTimer > 0) {
+                const shimmerAlpha = 0.22 + 0.18 * Math.sin(this.respawnEffectTimer * 26);
+                ctx.fillStyle = `rgba(105, 240, 174, ${shimmerAlpha.toFixed(3)})`;
+                traceRoundedRect(ctx, -this.height / 2, -this.width / 2, this.height, this.width, 5);
+                ctx.fill();
+            }
+
             ctx.restore();
+
+            // World-space expanding respawn aura around the tank
+            if (this.respawnEffectTimer > 0) {
+                const progress = 1 - Math.min(1, this.respawnEffectTimer / this.respawnEffectDuration);
+                const ringRadius = 26 + progress * 24;
+                const alpha = Math.max(0, 1 - progress);
+                ctx.save();
+                ctx.strokeStyle = `rgba(105, 240, 174, ${alpha.toFixed(3)})`;
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, ringRadius, 0, Math.PI * 2);
+                ctx.stroke();
+
+                ctx.strokeStyle = `rgba(242, 208, 107, ${(alpha * 0.75).toFixed(3)})`;
+                ctx.lineWidth = 1.5;
+                ctx.setLineDash([5, 5]);
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, 28, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+            }
         }
     }
 
@@ -662,6 +716,38 @@
             this.hasLineOfSight = false;
             this.attackCooldown = 0;
             this.muzzleFlashTimer = 0;
+            this.lastAttackTargetX = this.x;
+            this.lastAttackTargetY = this.y;
+        }
+
+        /**
+         * Clears active attack/pursuit state after the player respawns at a checkpoint.
+         * Repositions enemies that were right on top of the respawn zone back to their patrol start.
+         * @param {number} [respawnX]
+         * @param {number} [respawnY]
+         */
+        resetAttackStateOnRespawn(respawnX, respawnY) {
+            this.aiState = (this.aiConfig.STATES && this.aiConfig.STATES.PATROL) || 'PATROL';
+            this.suspicionTimer = 0;
+            this.lostSightTimer = 0;
+            this.hasLineOfSight = false;
+            this.attackCooldown = 0;
+            this.muzzleFlashTimer = 0;
+            this.velocity = 0;
+
+            if (typeof respawnX === 'number' && typeof respawnY === 'number') {
+                const distToRespawn = Math.hypot(respawnX - this.x, respawnY - this.y);
+                if (distToRespawn < 145) {
+                    const start = this.patrolPath[0];
+                    this.x = start.x;
+                    this.y = start.y;
+                    this.angle = this.initialAngle;
+                    this.waypointIndex = this.patrolPath.length > 1 ? 1 : 0;
+                }
+            }
+
+            this.lastSeenX = this.x;
+            this.lastSeenY = this.y;
             this.lastAttackTargetX = this.x;
             this.lastAttackTargetY = this.y;
         }

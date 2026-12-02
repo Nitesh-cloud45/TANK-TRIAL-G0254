@@ -269,11 +269,23 @@
 
             for (let i = 0; i < this.checkpoints.length; i += 1) {
                 const cp = this.checkpoints[i];
-                const isCompleted = cp.reached;
+                const isCompleted = Boolean(cp.activated || cp.reached);
+                const isLatestRespawn = this.latestActivatedCheckpoint && this.latestActivatedCheckpoint.id === cp.id;
                 const isActive = !isCompleted && i === this.nextCheckpointIndex;
                 const r = cp.radius || 30;
 
                 if (isCompleted) {
+                    if (cp.flashTimer > 0) {
+                        const progress = 1 - Math.min(1, cp.flashTimer / 1.1);
+                        const burstRadius = r + progress * 28;
+                        const burstAlpha = Math.max(0, 1 - progress);
+                        ctx.strokeStyle = `rgba(130, 240, 155, ${burstAlpha.toFixed(3)})`;
+                        ctx.lineWidth = 3 * burstAlpha + 1;
+                        ctx.beginPath();
+                        ctx.arc(cp.x, cp.y, burstRadius, 0, Math.PI * 2);
+                        ctx.stroke();
+                    }
+
                     ctx.fillStyle = cp.flashTimer > 0
                         ? 'rgba(62, 207, 94, 0.34)'
                         : 'rgba(62, 207, 94, 0.14)';
@@ -281,13 +293,24 @@
                     ctx.arc(cp.x, cp.y, r, 0, Math.PI * 2);
                     ctx.fill();
 
-                    ctx.strokeStyle = '#3ecf5e';
-                    ctx.lineWidth = 2;
+                    ctx.strokeStyle = isLatestRespawn ? '#69f0ae' : '#3ecf5e';
+                    ctx.lineWidth = isLatestRespawn ? 2.6 : 2;
                     ctx.beginPath();
                     ctx.arc(cp.x, cp.y, r, 0, Math.PI * 2);
                     ctx.stroke();
 
-                    ctx.fillStyle = 'rgba(18, 36, 22, 0.85)';
+                    if (isLatestRespawn) {
+                        ctx.save();
+                        ctx.strokeStyle = `rgba(105, 240, 174, ${(0.35 + pulse * 0.35).toFixed(3)})`;
+                        ctx.lineWidth = 1.5;
+                        ctx.setLineDash([4, 4]);
+                        ctx.beginPath();
+                        ctx.arc(cp.x, cp.y, r + 6, 0, Math.PI * 2);
+                        ctx.stroke();
+                        ctx.restore();
+                    }
+
+                    ctx.fillStyle = 'rgba(18, 36, 22, 0.88)';
                     ctx.beginPath();
                     ctx.arc(cp.x, cp.y, 13, 0, Math.PI * 2);
                     ctx.fill();
@@ -295,6 +318,17 @@
                     ctx.fillStyle = '#82f09b';
                     ctx.font = 'bold 10px Consolas, monospace';
                     ctx.fillText('OK', cp.x, cp.y + 0.5);
+
+                    if (isLatestRespawn) {
+                        ctx.fillStyle = 'rgba(18, 36, 22, 0.90)';
+                        ctx.fillRect(cp.x - 24, cp.y + r + 3, 48, 13);
+                        ctx.strokeStyle = '#69f0ae';
+                        ctx.lineWidth = 1;
+                        ctx.strokeRect(cp.x - 24, cp.y + r + 3, 48, 13);
+                        ctx.fillStyle = '#69f0ae';
+                        ctx.font = 'bold 9px Consolas, monospace';
+                        ctx.fillText('RESPAWN', cp.x, cp.y + r + 10);
+                    }
                 } else if (isActive) {
                     // Expanding target beacon for the current active checkpoint
                     ctx.strokeStyle = `rgba(212, 167, 44, ${(0.25 + pulse * 0.45).toFixed(3)})`;
