@@ -161,8 +161,6 @@
 
         showMainMenu() {
             this.showOverlay('mainMenuOverlay');
-            this.hideMissionFailed();
-            this.hideMissionCompleted();
         }
 
         showLevelSelect() {
@@ -224,8 +222,7 @@
         }
 
         showMissionFailed(details = {}) {
-            this.hideAllMenus();
-            this.hideMissionCompleted();
+            this.hideAllOverlays();
             if (!this.missionFailedOverlay) return;
             if (this.missionFailedReason) this.missionFailedReason.textContent = details.reason || 'Tank destroyed.';
             if (this.missionFailedMeta) this.missionFailedMeta.textContent = `SECTOR 0${details.level || 1} | SURVIVED ${formatPreciseTime(details.elapsedTime || 0)}`;
@@ -238,8 +235,7 @@
         }
 
         showMissionCompleted(details = {}) {
-            this.hideAllMenus();
-            this.hideMissionFailed();
+            this.hideAllOverlays();
             if (!this.missionCompletedOverlay) return;
             if (this.missionCompletedTime) this.missionCompletedTime.textContent = `Completion Time: ${formatPreciseTime(details.completionTime)}`;
             if (this.missionCompletedMeta) {
