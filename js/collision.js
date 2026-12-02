@@ -316,6 +316,133 @@
             return this._testTankRectMTV(tank, obstacle);
         }
 
+        isNavigationPointClear(x, y, obstacles, clearance = 0) {
+            if (x < this.bounds.minX + clearance || x > this.bounds.maxX - clearance ||
+                y < this.bounds.minY + clearance || y > this.bounds.maxY - clearance) {
+                return false;
+            }
+
+            for (let i = 0; i < obstacles.length; i += 1) {
+                const obstacle = obstacles[i];
+                if (obstacle.type === 'circle') {
+                    if (Math.hypot(x - obstacle.x, y - obstacle.y) < obstacle.radius + clearance) {
+                        return false;
+                    }
+                } else if (x > obstacle.x - clearance && x < obstacle.x + obstacle.width + clearance &&
+                    y > obstacle.y - clearance && y < obstacle.y + obstacle.height + clearance) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        hasNavigationLineOfSight(x1, y1, x2, y2, obstacles, clearance = 0) {
+            const distance = Math.hypot(x2 - x1, y2 - y1);
+            const steps = Math.max(1, Math.ceil(distance / 12));
+            for (let i = 1; i < steps; i += 1) {
+                const t = i / steps;
+                if (!this.isNavigationPointClear(
+                    x1 + (x2 - x1) * t,
+                    y1 + (y2 - y1) * t,
+                    obstacles,
+                    clearance
+                )) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        findPath(startX, startY, targetX, targetY, obstacles, clearance = 0, cellSize = 30) {
+            const cols = Math.ceil((this.bounds.maxX - this.bounds.minX) / cellSize);
+            const rows = Math.ceil((this.bounds.maxY - this.bounds.minY) / cellSize);
+            const total = cols * rows;
+            const blocked = new Uint8Array(total);
+            const centerX = (col) => this.bounds.minX + col * cellSize + cellSize * 0.5;
+            const centerY = (row) => this.bounds.minY + row * cellSize + cellSize * 0.5;
+
+            for (let row = 0; row < rows; row += 1) {
+                for (let col = 0; col < cols; col += 1) {
+                    const index = row * cols + col;
+                    if (!this.isNavigationPointClear(centerX(col), centerY(row), obstacles, clearance)) {
+                        blocked[index] = 1;
+                    }
+                }
+            }
+
+            const nearestOpen = (x, y) => {
+                const startCol = Math.min(cols - 1, Math.max(0, Math.floor((x - this.bounds.minX) / cellSize)));
+                const startRow = Math.min(rows - 1, Math.max(0, Math.floor((y - this.bounds.minY) / cellSize)));
+                let bestIndex = -1;
+                let bestDistance = Infinity;
+                for (let radius = 0; radius <= 5 && bestIndex < 0; radius += 1) {
+                    const minCol = Math.max(0, startCol - radius);
+                    const maxCol = Math.min(cols - 1, startCol + radius);
+                    const minRow = Math.max(0, startRow - radius);
+                    const maxRow = Math.min(rows - 1, startRow + radius);
+                    for (let row = minRow; row <= maxRow; row += 1) {
+                        for (let col = minCol; col <= maxCol; col += 1) {
+                            if (Math.max(Math.abs(col - startCol), Math.abs(row - startRow)) !== radius) continue;
+                            const index = row * cols + col;
+                            if (blocked[index]) continue;
+                            const distance = (centerX(col) - x) ** 2 + (centerY(row) - y) ** 2;
+                            if (distance < bestDistance) {
+                                bestDistance = distance;
+                                bestIndex = index;
+                            }
+                        }
+                    }
+                }
+                return bestIndex;
+            };
+
+            const start = nearestOpen(startX, startY);
+            const goal = nearestOpen(targetX, targetY);
+            if (start < 0 || goal < 0 || start === goal) return [];
+
+            const parent = new Int32Array(total);
+            parent.fill(-2);
+            parent[start] = -1;
+            const queue = new Int32Array(total);
+            let head = 0;
+            let tail = 0;
+            queue[tail++] = start;
+            const offsets = [-1, 0, 1];
+
+            while (head < tail && parent[goal] === -2) {
+                const current = queue[head++];
+                const col = current % cols;
+                const row = Math.floor(current / cols);
+                for (let yIndex = 0; yIndex < offsets.length; yIndex += 1) {
+                    for (let xIndex = 0; xIndex < offsets.length; xIndex += 1) {
+                        const dx = offsets[xIndex];
+                        const dy = offsets[yIndex];
+                        if (dx === 0 && dy === 0) continue;
+                        const nextCol = col + dx;
+                        const nextRow = row + dy;
+                        if (nextCol < 0 || nextCol >= cols || nextRow < 0 || nextRow >= rows) continue;
+                        const next = nextRow * cols + nextCol;
+                        if (blocked[next] || parent[next] !== -2) continue;
+                        if (dx !== 0 && dy !== 0 &&
+                            (blocked[row * cols + nextCol] || blocked[nextRow * cols + col])) continue;
+                        parent[next] = current;
+                        queue[tail++] = next;
+                    }
+                }
+            }
+
+            if (parent[goal] === -2) return [];
+            const path = [];
+            for (let current = goal; current !== start; current = parent[current]) {
+                path.push({
+                    x: centerX(current % cols),
+                    y: centerY(Math.floor(current / cols))
+                });
+            }
+            path.reverse();
+            return path;
+        }
+
         /**
          * Checks whether a line segment (x1, y1) -> (x2, y2) is unobstructed by static obstacles.
          * Uses zero-allocation segment-vs-AABB and segment-vs-circle intersection tests.

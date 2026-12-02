@@ -201,6 +201,27 @@ const GAME_CONFIG = Object.freeze({
         })
     }),
 
+    ENEMY_NAVIGATION: Object.freeze({
+        CELL_SIZE: 30,
+        REPATH_INTERVAL: 0.65,
+        STUCK_SAMPLE_INTERVAL: 0.7,
+        STUCK_MIN_DISTANCE: 20,
+        STUCK_PROGRESS_RATIO: 0.2,
+        RECOVERY_DURATION: 0.45,
+        RECOVERY_REVERSE_SPEED: 32,
+        COLLISION_CLEARANCE: 27
+    }),
+
+    PLAYER_WEAPON: Object.freeze({
+        DAMAGE: 20,
+        HEAVY_DAMAGE_MULTIPLIER: 0.75,
+        PROJECTILE_SPEED: 460,
+        PROJECTILE_RADIUS: 4,
+        PROJECTILE_LIFETIME: 2.2,
+        FIRE_COOLDOWN: 0.38,
+        MAX_PROJECTILES: 12
+    }),
+
     ENEMY_AI: Object.freeze({
         STATES: Object.freeze({
             PATROL: 'PATROL',
@@ -545,6 +566,7 @@ const GAME_CONFIG = Object.freeze({
         muted: false,
         masterVolume: 0.8,
         effectsVolume: 0.9,
+        musicVolume: 0.28,
         musicEnabled: true,
         showGrid: true,
         targetFps: 60,

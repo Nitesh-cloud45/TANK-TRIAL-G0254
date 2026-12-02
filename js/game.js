@@ -14,6 +14,18 @@
         patrol_hazard: 'Intercepted by patrolling mechanical hazard.'
     };
 
+    function segmentCircleFraction(x1, y1, x2, y2, cx, cy, radius) {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const lengthSq = dx * dx + dy * dy;
+        const t = lengthSq > 0
+            ? Math.min(1, Math.max(0, ((cx - x1) * dx + (cy - y1) * dy) / lengthSq))
+            : 0;
+        const closestX = x1 + dx * t;
+        const closestY = y1 + dy * t;
+        return (cx - closestX) ** 2 + (cy - closestY) ** 2 <= radius * radius ? t : null;
+    }
+
     /**
      * Coordinates all game subsystems using a single authoritative game state.
      */
@@ -40,6 +52,9 @@
 
             this.enemies = [];
             this.projectiles = [];
+            this.playerProjectiles = [];
+            this.combatObstacles = [];
+            this.playerWeaponCooldown = 0;
             this.particles = [];
             this.gameStarted = false;
             this.lastCheckpointCount = 0;
@@ -103,6 +118,7 @@
         startNewCampaign() {
             this.unlockAudio();
             this.audio?.play('menu');
+            this.audio?.startMusic();
             this.gameStarted = true;
             this.loadLevel(1);
             this.ui.hideAllMenus();
@@ -111,6 +127,7 @@
         continueCampaign() {
             this.unlockAudio();
             this.audio?.play('menu');
+            this.audio?.startMusic();
             this.gameStarted = true;
             const level = Math.max(1, Math.min(this.levels.totalLevels, this.ui.progress.unlockedLevel));
             this.loadLevel(level);
@@ -120,6 +137,7 @@
         startSpecificLevel(levelNumber) {
             this.unlockAudio();
             this.audio?.play('menu');
+            this.audio?.startMusic();
             this.gameStarted = true;
             this.loadLevel(levelNumber);
             this.ui.hideAllMenus();
@@ -129,6 +147,7 @@
             this.state = (this.config.GAME_STATES && this.config.GAME_STATES.PLAYING) || 'PLAYING';
             this.gameStarted = false;
             this.input.clearKeys();
+            this.audio?.stopMusic();
             this.ui.showMainMenu();
         }
 
@@ -177,6 +196,8 @@
             }
 
             this.hazards.loadFromLevel(levelData);
+            this.combatObstacles.length = 0;
+            this.combatObstacles.push(...this.hazards.staticObstacles, ...this.hazards.movingObstacles);
             this.collision.setObstacles(this.hazards.staticObstacles);
             this.checkpoints.loadFromLevel(levelData);
 
@@ -184,6 +205,9 @@
                 ? levelData.enemies.map((cfg) => new EnemyTank(cfg, this.config))
                 : [];
             this.projectiles = [];
+            this.playerProjectiles = [];
+            this.playerWeaponCooldown = 0;
+            this.tank.muzzleFlashTimer = 0;
 
             this.input.clearKeys();
 
@@ -223,6 +247,7 @@
         retryCurrentLevel() {
             this.levels.resetCurrentLevel();
             this.loadActiveLevel();
+            if (this.gameStarted) this.audio?.startMusic();
         }
 
         /**
@@ -257,6 +282,7 @@
             // Clear temporary damage effects, lingering hit particles, and projectiles targeting the player
             this.hazards.clearExplosions();
             this.projectiles = [];
+            this.playerProjectiles = [];
             this.input.clearKeys();
 
             // Reset enemy attack/pursuit states without resetting the whole level
@@ -415,6 +441,99 @@
             }
         }
 
+        firePlayerWeapon() {
+            const weapon = this.config.PLAYER_WEAPON;
+            if (!weapon || this.playerWeaponCooldown > 0 ||
+                this.playerProjectiles.length >= weapon.MAX_PROJECTILES) return false;
+
+            const angle = this.tank.angle + this.tank.turretAngle;
+            const x = this.tank.x + Math.cos(angle) * this.tank.cannonTipOffset;
+            const y = this.tank.y + Math.sin(angle) * this.tank.cannonTipOffset;
+            this.playerProjectiles.push({
+                x,
+                y,
+                vx: Math.cos(angle) * weapon.PROJECTILE_SPEED,
+                vy: Math.sin(angle) * weapon.PROJECTILE_SPEED,
+                damage: weapon.DAMAGE,
+                radius: weapon.PROJECTILE_RADIUS,
+                life: weapon.PROJECTILE_LIFETIME
+            });
+            this.playerWeaponCooldown = weapon.FIRE_COOLDOWN;
+            this.tank.muzzleFlashTimer = 0.12;
+            this.audio?.play('playerFire');
+            return true;
+        }
+
+        updatePlayerProjectiles(deltaTime) {
+            const weapon = this.config.PLAYER_WEAPON;
+            for (let i = this.playerProjectiles.length - 1; i >= 0; i -= 1) {
+                const projectile = this.playerProjectiles[i];
+                const startX = projectile.x;
+                const startY = projectile.y;
+                const nextX = startX + projectile.vx * deltaTime;
+                const nextY = startY + projectile.vy * deltaTime;
+                projectile.life -= deltaTime;
+
+                if (projectile.life <= 0 ||
+                    nextX < 0 || nextX > this.config.CANVAS_WIDTH ||
+                    nextY < 0 || nextY > this.config.CANVAS_HEIGHT) {
+                    this.playerProjectiles.splice(i, 1);
+                    continue;
+                }
+
+                if (!this.collision.hasNavigationLineOfSight(
+                    startX, startY, nextX, nextY, this.combatObstacles, projectile.radius
+                )) {
+                    this.hazards.triggerImpact(nextX, nextY);
+                    this.playerProjectiles.splice(i, 1);
+                    continue;
+                }
+
+                let hitEnemy = null;
+                let hitFraction = Infinity;
+                for (const enemy of this.enemies) {
+                    if (enemy.destroyed) continue;
+                    const fraction = segmentCircleFraction(
+                        startX, startY, nextX, nextY, enemy.x, enemy.y,
+                        Math.max(enemy.width, enemy.height) * 0.45 + projectile.radius
+                    );
+                    if (fraction !== null && fraction < hitFraction) {
+                        hitEnemy = enemy;
+                        hitFraction = fraction;
+                    }
+                }
+
+                if (hitEnemy) {
+                    const heavyMultiplier = hitEnemy.enemyType === 'HEAVY'
+                        ? weapon.HEAVY_DAMAGE_MULTIPLIER
+                        : 1;
+                    const impactX = startX + (nextX - startX) * hitFraction;
+                    const impactY = startY + (nextY - startY) * hitFraction;
+                    hitEnemy.takeDamage(projectile.damage * heavyMultiplier);
+                    this.hazards.triggerImpact(impactX, impactY);
+                    this.audio?.play(hitEnemy.destroyed ? 'explosion' : 'enemyHit');
+                    this.playerProjectiles.splice(i, 1);
+                    continue;
+                }
+
+                projectile.x = nextX;
+                projectile.y = nextY;
+            }
+        }
+
+        renderPlayerProjectiles(ctx) {
+            for (const projectile of this.playerProjectiles) {
+                ctx.save();
+                ctx.fillStyle = '#7ce8ff';
+                ctx.shadowColor = '#47c7ff';
+                ctx.shadowBlur = 10;
+                ctx.beginPath();
+                ctx.arc(projectile.x, projectile.y, projectile.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
         /**
          * Advances simulation state for one frame using clamped deltaTime.
          * @param {number} deltaTime
@@ -441,6 +560,7 @@
             }
 
             this.levelTimer += deltaTime;
+            this.playerWeaponCooldown = Math.max(0, this.playerWeaponCooldown - deltaTime);
 
             // 1. Update player movement & physics
             this.tank.update(deltaTime, this.input);
@@ -494,20 +614,28 @@
                 return;
             }
 
+            if (this.input.isActionActive('ACTION')) this.firePlayerWeapon();
+            this.updatePlayerProjectiles(deltaTime);
+
             // 7. Update enemy tank AI and close-range attacks with cooldown & LOS check
-            for (let i = 0; i < this.enemies.length; i += 1) {
+            for (let i = this.enemies.length - 1; i >= 0; i -= 1) {
                 const enemy = this.enemies[i];
                 enemy.update(
                     deltaTime,
                     this.tank,
                     this.collision,
-                    this.hazards.staticObstacles
+                    this.hazards.staticObstacles,
+                    this.hazards.movingObstacles
                 );
+                if (enemy.destroyed) {
+                    if (enemy.deathTimer <= 0) this.enemies.splice(i, 1);
+                    continue;
+                }
 
                 const attack = enemy.tryAttackPlayer(
                     this.tank,
                     this.collision,
-                    this.hazards.staticObstacles
+                    this.combatObstacles
                 );
                 if (attack && attack.attacked) {
                     this.spawnEnemyProjectile(enemy, attack);
@@ -532,6 +660,7 @@
 
             this.tank.render(ctx);
             this.renderProjectiles(ctx);
+            this.renderPlayerProjectiles(ctx);
             this.hazards.renderExplosions(ctx);
 
             const cpProgress = this.checkpoints.getProgress();
@@ -539,13 +668,14 @@
                 level: this.levels.currentLevel,
                 totalLevels: this.levels.totalLevels,
                 levelTimer: this.levelTimer,
-                enemyCount: this.enemies.length,
+                enemyCount: this.enemies.filter((enemy) => !enemy.destroyed).length,
                 checkpointsCompleted: cpProgress.completed,
                 totalCheckpoints: cpProgress.total,
                 statusMessage: this.checkpoints.statusTimer > 0 ? this.checkpoints.statusMessage : '',
                 statusTone: this.checkpoints.statusTone,
                 health: this.tank.health,
                 maxHealth: this.tank.maxHealth,
+                weaponCooldown: this.playerWeaponCooldown,
                 state: this.state,
                 fps: loopTelemetry ? loopTelemetry.fps : 60,
                 frameCount: loopTelemetry ? loopTelemetry.frameCount : 0

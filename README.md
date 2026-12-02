@@ -47,9 +47,14 @@ TANK-TRIAL-G0254/
 └── .gitignore
 ```
 
-## Current Status
+## Controls and Features
 
-- **Phase 1 — Project Initialization:** Complete
-  - Configured HTML5 document, `900 × 600` `#gameCanvas`, and responsive military-themed CSS layout.
-  - Defined global constants and default settings in `js/config.js`.
-  - Connected modular JavaScript foundation files without gameplay mechanics.
+- **WASD** or **arrow keys:** Move and turn the tank.
+- **Space:** Fire the player weapon. Shots have a reload delay and damage enemy tanks; heavy tanks take reduced damage.
+- **Escape:** Pause or resume.
+- Enemy tanks navigate around obstacles, pursue visible targets, and attack when they have a clear shot.
+- Campaign progress, audio settings, checkpoints, and best times are saved in the browser.
+- Original drill-inspired background music is synthesized locally with Web Audio after gameplay starts. Music, effects, and master volume are adjustable in Settings.
+- Retry, level transitions, and returning to the main menu reset transient combat state and clean up overlays.
+
+No external music or runtime asset downloads are required.

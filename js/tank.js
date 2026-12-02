@@ -393,6 +393,7 @@
             this.damageFlashTimer = 0;
             this.respawnEffectTimer = 0;
             this.respawnEffectDuration = 1.1;
+            this.muzzleFlashTimer = 0;
 
             // Visual configuration kept separate from coordinates
             this.colors = tankCfg.COLORS || {};
@@ -413,6 +414,7 @@
             this.health = this.maxHealth;
             this.damageFlashTimer = 0;
             this.respawnEffectTimer = 0;
+            this.muzzleFlashTimer = 0;
         }
 
         /**
@@ -432,6 +434,7 @@
             this.health = this.maxHealth;
             this.damageFlashTimer = 0;
             this.respawnEffectTimer = this.respawnEffectDuration;
+            this.muzzleFlashTimer = 0;
         }
 
         /**
@@ -472,6 +475,9 @@
             }
             if (this.respawnEffectTimer > 0) {
                 this.respawnEffectTimer = Math.max(0, this.respawnEffectTimer - deltaTime);
+            }
+            if (this.muzzleFlashTimer > 0) {
+                this.muzzleFlashTimer = Math.max(0, this.muzzleFlashTimer - deltaTime);
             }
 
             if (!input) {
@@ -605,6 +611,16 @@
             drawTankHull(ctx, this.height, this.width, this.colors);
             drawTankTurret(ctx, this.turretAngle, this.colors);
 
+            if (this.muzzleFlashTimer > 0) {
+                const muzzleX = Math.cos(this.turretAngle) * this.cannonTipOffset;
+                const muzzleY = Math.sin(this.turretAngle) * this.cannonTipOffset;
+                const alpha = Math.min(1, this.muzzleFlashTimer / 0.12);
+                ctx.fillStyle = `rgba(255, 202, 86, ${alpha.toFixed(3)})`;
+                ctx.beginPath();
+                ctx.arc(muzzleX, muzzleY, 8 + (1 - alpha) * 4, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
             // Short red/amber impact flash overlay when damaged
             if (this.damageFlashTimer > 0) {
                 const flashAlpha = Math.min(0.6, (this.damageFlashTimer / 0.25) * 0.55);
@@ -657,8 +673,10 @@
          */
         constructor(enemyCfg, config = GAME_CONFIG) {
             const aiCfg = (config && config.ENEMY_AI) || {};
+            const navCfg = (config && config.ENEMY_NAVIGATION) || {};
             this.config = config;
             this.aiConfig = aiCfg;
+            this.navigationConfig = navCfg;
             this.colors = aiCfg.COLORS || {};
             this.indicatorColors = aiCfg.INDICATOR_COLORS || {
                 PATROL: '#3ecf5e',
@@ -689,7 +707,7 @@
 
             this.detectionRange = enemyCfg.detectionRange ?? typeCfg.detectionRange ?? aiCfg.DEFAULT_DETECTION_RANGE ?? 210;
             this.suspicionRange = enemyCfg.suspicionRange ?? aiCfg.DEFAULT_SUSPICION_RANGE ?? 260;
-            this.fovRadians = enemyCfg.fovRadians ?? aiCfg.DEFAULT_FOV_RADIANS ?? (Math.PI * 0.56);
+            this.fovRadians = enemyCfg.fovRadians ?? typeCfg.fovRadians ?? aiCfg.DEFAULT_FOV_RADIANS ?? (Math.PI * 0.56);
             this.suspicionToPursuitTime = aiCfg.SUSPICION_TO_PURSUIT_TIME ?? 0.45;
             this.lostSightGraceTime = aiCfg.LOST_SIGHT_GRACE_TIME ?? 1.4;
 
@@ -725,6 +743,24 @@
             this.muzzleFlashTimer = 0;
             this.lastAttackTargetX = this.x;
             this.lastAttackTargetY = this.y;
+            this.health = this.maxHealth;
+            this.hitFlashTimer = 0;
+            this.destroyed = false;
+            this.deathTimer = 0;
+            this.navigationPath = [];
+            this.navigationIndex = 0;
+            this.pathRecalcTimer = 0;
+            this.navigationTargetX = NaN;
+            this.navigationTargetY = NaN;
+            this.noRouteTimer = 0;
+            this.stuckSampleTimer = 0;
+            this.stuckExpectedDistance = 0;
+            this.stuckSampleX = this.x;
+            this.stuckSampleY = this.y;
+            this.stuckRecoveryCount = 0;
+            this.recoveryTimer = 0;
+            this.recoveryDirection = 1;
+            this.pursuitSuppressedTimer = 0;
         }
 
         /**
@@ -741,6 +777,17 @@
             this.attackCooldown = 0;
             this.muzzleFlashTimer = 0;
             this.velocity = 0;
+            this.navigationPath.length = 0;
+            this.navigationIndex = 0;
+            this.pathRecalcTimer = 0;
+            this.noRouteTimer = 0;
+            this.stuckSampleTimer = 0;
+            this.stuckExpectedDistance = 0;
+            this.stuckSampleX = this.x;
+            this.stuckSampleY = this.y;
+            this.stuckRecoveryCount = 0;
+            this.recoveryTimer = 0;
+            this.pursuitSuppressedTimer = 0;
 
             if (typeof respawnX === 'number' && typeof respawnY === 'number') {
                 const distToRespawn = Math.hypot(respawnX - this.x, respawnY - this.y);
@@ -757,6 +804,23 @@
             this.lastSeenY = this.y;
             this.lastAttackTargetX = this.x;
             this.lastAttackTargetY = this.y;
+            this.stuckSampleX = this.x;
+            this.stuckSampleY = this.y;
+            this.stuckSampleX = this.x;
+            this.stuckSampleY = this.y;
+        }
+
+        takeDamage(amount) {
+            if (this.destroyed || typeof amount !== 'number' || amount <= 0) return false;
+            this.health = Math.max(0, this.health - amount);
+            this.hitFlashTimer = 0.18;
+            if (this.health > 0) return false;
+            this.destroyed = true;
+            this.deathTimer = 0.9;
+            this.velocity = 0;
+            this.muzzleFlashTimer = 0;
+            this.hasLineOfSight = false;
+            return true;
         }
 
         /**
@@ -897,17 +961,76 @@
             };
         }
 
+        getNavigationTarget(targetX, targetY, deltaTime, collision, obstacles) {
+            if (!collision || typeof collision.findPath !== 'function' ||
+                typeof collision.hasNavigationLineOfSight !== 'function') {
+                return { x: targetX, y: targetY };
+            }
+
+            const clearance = this.navigationConfig.COLLISION_CLEARANCE ?? 27;
+            if (collision.hasNavigationLineOfSight(this.x, this.y, targetX, targetY, obstacles, clearance)) {
+                this.navigationPath.length = 0;
+                this.navigationIndex = 0;
+                this.pathRecalcTimer = 0;
+                this.noRouteTimer = 0;
+                this.navigationTargetX = targetX;
+                this.navigationTargetY = targetY;
+                return { x: targetX, y: targetY };
+            }
+
+            this.pathRecalcTimer = Math.max(0, this.pathRecalcTimer - deltaTime);
+            const targetChanged = !Number.isFinite(this.navigationTargetX) ||
+                Math.hypot(targetX - this.navigationTargetX, targetY - this.navigationTargetY) > 24;
+            if (targetChanged || this.pathRecalcTimer === 0 || this.navigationIndex >= this.navigationPath.length) {
+                this.navigationPath = collision.findPath(
+                    this.x,
+                    this.y,
+                    targetX,
+                    targetY,
+                    obstacles,
+                    clearance,
+                    this.navigationConfig.CELL_SIZE ?? 30
+                );
+                this.navigationIndex = 0;
+                this.navigationTargetX = targetX;
+                this.navigationTargetY = targetY;
+                this.pathRecalcTimer = this.navigationConfig.REPATH_INTERVAL ?? 0.65;
+            }
+
+            while (this.navigationIndex < this.navigationPath.length) {
+                const waypoint = this.navigationPath[this.navigationIndex];
+                if (Math.hypot(waypoint.x - this.x, waypoint.y - this.y) > 12) break;
+                this.navigationIndex += 1;
+            }
+
+            if (this.navigationIndex < this.navigationPath.length) {
+                this.noRouteTimer = 0;
+                return this.navigationPath[this.navigationIndex];
+            }
+
+            this.noRouteTimer += deltaTime;
+            return null;
+        }
+
         /**
          * Updates AI state transitions (PATROL -> SUSPICIOUS -> PURSUIT), movement, and collision avoidance.
          * @param {number} deltaTime
          * @param {Tank} playerTank
          * @param {CollisionSystem} collision
          * @param {Array<object>} staticObstacles
+         * @param {Array<object>} [movingObstacles]
          */
-        update(deltaTime, playerTank, collision, staticObstacles) {
-            if (!playerTank || typeof deltaTime !== 'number' || deltaTime <= 0) {
+        update(deltaTime, playerTank, collision, staticObstacles, movingObstacles = []) {
+            if (typeof deltaTime !== 'number' || deltaTime <= 0) {
                 return;
             }
+            if (this.destroyed) {
+                this.deathTimer = Math.max(0, this.deathTimer - deltaTime);
+                return;
+            }
+            if (!playerTank) return;
+            staticObstacles = Array.isArray(staticObstacles) ? staticObstacles : [];
+            movingObstacles = Array.isArray(movingObstacles) ? movingObstacles : [];
 
             if (this.attackCooldown > 0) {
                 this.attackCooldown = Math.max(0, this.attackCooldown - deltaTime);
@@ -915,6 +1038,15 @@
             if (this.muzzleFlashTimer > 0) {
                 this.muzzleFlashTimer = Math.max(0, this.muzzleFlashTimer - deltaTime);
             }
+            if (this.hitFlashTimer > 0) {
+                this.hitFlashTimer = Math.max(0, this.hitFlashTimer - deltaTime);
+            }
+            this.pursuitSuppressedTimer = Math.max(0, this.pursuitSuppressedTimer - deltaTime);
+
+            const navigationObstacles = this.navigationObstacles || (this.navigationObstacles = []);
+            navigationObstacles.length = 0;
+            for (let i = 0; i < staticObstacles.length; i += 1) navigationObstacles.push(staticObstacles[i]);
+            for (let i = 0; i < movingObstacles.length; i += 1) navigationObstacles.push(movingObstacles[i]);
 
             const STATES = this.aiConfig.STATES || {
                 PATROL: 'PATROL',
@@ -922,7 +1054,7 @@
                 PURSUIT: 'PURSUIT'
             };
 
-            const sense = this.sensePlayer(playerTank, collision, staticObstacles);
+            const sense = this.sensePlayer(playerTank, collision, navigationObstacles);
             this.hasLineOfSight = sense.lineOfSight;
 
             if (sense.inDetectionCone) {
@@ -930,7 +1062,10 @@
                 this.lastSeenY = playerTank.y;
                 this.lostSightTimer = this.lostSightGraceTime;
 
-                if (this.aiState === STATES.PURSUIT) {
+                if (this.pursuitSuppressedTimer > 0) {
+                    this.aiState = STATES.SUSPICIOUS;
+                    this.suspicionTimer = 0;
+                } else if (this.aiState === STATES.PURSUIT) {
                     this.suspicionTimer = this.suspicionToPursuitTime;
                 } else {
                     this.aiState = STATES.SUSPICIOUS;
@@ -954,6 +1089,8 @@
                     this.aiState = STATES.PATROL;
                     this.suspicionTimer = 0;
                     this.lostSightTimer = 0;
+                    this.navigationPath.length = 0;
+                    this.navigationIndex = 0;
                 }
             }
 
@@ -974,7 +1111,7 @@
                 const wp = this.patrolPath[this.waypointIndex] || this.patrolPath[0];
                 targetX = wp.x;
                 targetY = wp.y;
-                if (Math.hypot(targetX - this.x, targetY - this.y) <= 10 && this.patrolPath.length > 1) {
+                if (Math.hypot(targetX - this.x, targetY - this.y) <= 18 && this.patrolPath.length > 1) {
                     this.waypointIndex = (this.waypointIndex + 1) % this.patrolPath.length;
                     const nextWp = this.patrolPath[this.waypointIndex];
                     targetX = nextWp.x;
@@ -982,38 +1119,81 @@
                 }
             }
 
-            const distToTarget = Math.hypot(targetX - this.x, targetY - this.y);
-            if (distToTarget > 4) {
-                const desiredAngle = Math.atan2(targetY - this.y, targetX - this.x);
-                const remainingDiff = this.rotateToward(desiredAngle, deltaTime);
+            const navigationTarget = this.getNavigationTarget(
+                targetX,
+                targetY,
+                deltaTime,
+                collision,
+                navigationObstacles
+            );
+            let attemptedDistance = 0;
+            const distToPlayer = Math.hypot(playerTank.x - this.x, playerTank.y - this.y);
 
-                // Drive forward once roughly aligned with target (or slow-turn when close)
-                const alignFactor = Math.abs(remainingDiff) < Math.PI * 0.45 ? 1 : 0.25;
-                // Maintain a clean standoff distance in pursuit so enemies don't overlap player awkwardly
-                const shouldAdvance = this.aiState !== STATES.PURSUIT || distToTarget > this.standoffDistance;
-
-                if (shouldAdvance) {
+            if (this.recoveryTimer > 0) {
+                this.recoveryTimer = Math.max(0, this.recoveryTimer - deltaTime);
+                const recoveryAngle = normalizeAngle(this.angle + this.recoveryDirection * Math.PI * 0.5);
+                this.rotateToward(recoveryAngle, deltaTime);
+                this.velocity = -Math.min(
+                    Math.abs(moveSpeed) * 0.35,
+                    this.navigationConfig.RECOVERY_REVERSE_SPEED ?? 32
+                );
+                attemptedDistance = Math.abs(this.velocity) * deltaTime;
+            } else if (navigationTarget) {
+                const targetDistance = Math.hypot(navigationTarget.x - this.x, navigationTarget.y - this.y);
+                const shouldAdvance = this.aiState !== STATES.PURSUIT || distToPlayer > this.standoffDistance;
+                if (targetDistance > 4 && shouldAdvance) {
+                    const desiredAngle = Math.atan2(navigationTarget.y - this.y, navigationTarget.x - this.x);
+                    const remainingDiff = this.rotateToward(desiredAngle, deltaTime);
+                    const alignFactor = Math.abs(remainingDiff) < Math.PI * 0.45 ? 1 : 0.25;
                     this.velocity = moveSpeed * alignFactor;
-                    const prevX = this.x;
-                    const prevY = this.y;
-
-                    this.x += Math.cos(this.angle) * this.velocity * deltaTime;
-                    this.y += Math.sin(this.angle) * this.velocity * deltaTime;
-
-                    if (collision && typeof collision.resolveEntityObstacles === 'function') {
-                        collision.resolveEntityObstacles(this, staticObstacles);
-                    }
-
-                    // Gentle obstacle steering if blocked while pursuing
-                    if (Math.hypot(this.x - prevX, this.y - prevY) < this.velocity * deltaTime * 0.25 &&
-                        this.aiState === STATES.PURSUIT) {
-                        this.angle = normalizeAngle(this.angle + this.rotationSpeed * deltaTime * 0.75);
-                    }
+                    attemptedDistance = Math.abs(this.velocity) * deltaTime;
                 } else {
                     this.velocity = 0;
                 }
             } else {
                 this.velocity = 0;
+                if (this.noRouteTimer > 2 && this.aiState === STATES.PURSUIT) {
+                    this.aiState = STATES.SUSPICIOUS;
+                    this.suspicionTimer = 0;
+                    this.lostSightTimer = this.lostSightGraceTime;
+                    this.pursuitSuppressedTimer = 1.8;
+                }
+            }
+
+            if (attemptedDistance > 0) {
+                this.x += Math.cos(this.angle) * this.velocity * deltaTime;
+                this.y += Math.sin(this.angle) * this.velocity * deltaTime;
+                if (collision && typeof collision.resolveEntityObstacles === 'function') {
+                    collision.resolveEntityObstacles(this, navigationObstacles);
+                }
+
+                this.stuckSampleTimer += deltaTime;
+                this.stuckExpectedDistance += attemptedDistance;
+                if (this.stuckSampleTimer >= (this.navigationConfig.STUCK_SAMPLE_INTERVAL ?? 0.7)) {
+                    const progress = Math.hypot(this.x - this.stuckSampleX, this.y - this.stuckSampleY);
+                    const minDistance = this.navigationConfig.STUCK_MIN_DISTANCE ?? 20;
+                    const ratio = this.navigationConfig.STUCK_PROGRESS_RATIO ?? 0.2;
+                    if (this.stuckExpectedDistance >= minDistance && progress < this.stuckExpectedDistance * ratio) {
+                        this.stuckRecoveryCount += 1;
+                        this.navigationPath.length = 0;
+                        this.navigationIndex = 0;
+                        this.pathRecalcTimer = 0;
+                        this.recoveryTimer = this.navigationConfig.RECOVERY_DURATION ?? 0.45;
+                        this.recoveryDirection *= -1;
+                        if (this.stuckRecoveryCount >= 3 && this.aiState === STATES.PURSUIT) {
+                            this.aiState = STATES.SUSPICIOUS;
+                            this.suspicionTimer = 0;
+                            this.lostSightTimer = this.lostSightGraceTime;
+                            this.pursuitSuppressedTimer = 1.8;
+                        }
+                    } else if (progress >= minDistance) {
+                        this.stuckRecoveryCount = 0;
+                    }
+                    this.stuckSampleTimer = 0;
+                    this.stuckExpectedDistance = 0;
+                    this.stuckSampleX = this.x;
+                    this.stuckSampleY = this.y;
+                }
             }
         }
 
@@ -1023,6 +1203,23 @@
          */
         render(ctx) {
             if (!ctx) {
+                return;
+            }
+
+            if (this.destroyed) {
+                const progress = 1 - this.deathTimer / 0.9;
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, 1 - progress);
+                ctx.strokeStyle = '#ff9b3d';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, 10 + progress * 28, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.fillStyle = 'rgba(58, 55, 48, 0.55)';
+                ctx.beginPath();
+                ctx.arc(this.x - progress * 5, this.y - progress * 12, 9 + progress * 8, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
                 return;
             }
 
@@ -1085,6 +1282,13 @@
                 hatchRim: '#8a5951',
                 hullSeam: 'rgba(22, 14, 14, 0.55)'
             });
+
+            if (this.hitFlashTimer > 0) {
+                const alpha = Math.min(0.65, this.hitFlashTimer / 0.18 * 0.65);
+                ctx.fillStyle = `rgba(255, 118, 72, ${alpha.toFixed(3)})`;
+                traceRoundedRect(ctx, -this.height / 2, -this.width / 2, this.height, this.width, 5);
+                ctx.fill();
+            }
 
             ctx.restore();
 

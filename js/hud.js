@@ -89,7 +89,7 @@
             ctx.fillText(`${this.config.GAME_ID} | ${levelText} | ${timeText} | ${enemyText}${cpText}`, 22, 26);
 
             // Top-right Player Health Bar + Status + FPS panel
-            const rightBoxW = 326;
+            const rightBoxW = 380;
             const rightBoxX = width - rightBoxW - 14;
             ctx.fillStyle = 'rgba(20, 23, 20, 0.80)';
             ctx.fillRect(rightBoxX, 14, rightBoxW, 24);
@@ -117,6 +117,15 @@
             }
             ctx.strokeStyle = 'rgba(184, 194, 166, 0.35)';
             ctx.strokeRect(barX, barY, barW, barH);
+
+            const weaponReady = !(telemetry.weaponCooldown > 0);
+            ctx.fillStyle = weaponReady ? '#7ce8ff' : '#f0b429';
+            ctx.textAlign = 'left';
+            ctx.fillText(
+                weaponReady ? 'GUN READY' : `RELOAD ${telemetry.weaponCooldown.toFixed(1)}S`,
+                rightBoxX + 153,
+                26
+            );
 
             // Status & FPS telemetry
             ctx.fillStyle = telemetry.state === 'LEVEL_FAILED'

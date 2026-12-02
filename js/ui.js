@@ -46,7 +46,7 @@
             const ids = [
                 'mainMenuOverlay', 'levelSelectOverlay', 'settingsOverlay', 'pauseOverlay', 'creditsOverlay',
                 'newGameBtn', 'continueBtn', 'levelSelectBtn', 'settingsBtn', 'creditsBtn',
-                'levelSelectGrid', 'levelSelectBackBtn', 'masterVolumeInput', 'effectsVolumeInput',
+                'levelSelectGrid', 'levelSelectBackBtn', 'masterVolumeInput', 'effectsVolumeInput', 'musicVolumeInput',
                 'muteToggle', 'settingsBackBtn', 'resetProgressBtn', 'resumeBtn', 'restartLevelBtn',
                 'pauseSettingsBtn', 'mainMenuBtn', 'creditsBackBtn', 'missionFailedOverlay',
                 'missionFailedReason', 'missionFailedMeta', 'retryLevelBtn', 'missionCompletedOverlay',
@@ -82,6 +82,7 @@
 
             this.masterVolumeInput?.addEventListener('input', () => this.saveSettingsFromControls());
             this.effectsVolumeInput?.addEventListener('input', () => this.saveSettingsFromControls());
+            this.musicVolumeInput?.addEventListener('input', () => this.saveSettingsFromControls());
             this.muteToggle?.addEventListener('change', () => this.saveSettingsFromControls());
         }
 
@@ -140,12 +141,14 @@
             const s = this.progress.settings || {};
             if (this.masterVolumeInput) this.masterVolumeInput.value = String(Math.round((s.masterVolume ?? 0.8) * 100));
             if (this.effectsVolumeInput) this.effectsVolumeInput.value = String(Math.round((s.effectsVolume ?? 0.9) * 100));
+            if (this.musicVolumeInput) this.musicVolumeInput.value = String(Math.round((s.musicVolume ?? 0.28) * 100));
             if (this.muteToggle) this.muteToggle.checked = Boolean(s.muted);
         }
 
         saveSettingsFromControls() {
             this.progress.settings.masterVolume = (Number(this.masterVolumeInput?.value) || 0) / 100;
             this.progress.settings.effectsVolume = (Number(this.effectsVolumeInput?.value) || 0) / 100;
+            this.progress.settings.musicVolume = (Number(this.musicVolumeInput?.value) || 0) / 100;
             this.progress.settings.muted = Boolean(this.muteToggle?.checked);
             this.saveProgress();
             if (typeof this.onSettingsChange === 'function') this.onSettingsChange(this.progress.settings);
