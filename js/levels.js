@@ -77,6 +77,7 @@
                         angle: this.config.TANK.INITIAL_ROTATION
                     },
                     finishZone: { x: 376, y: 42, width: 148, height: 34 },
+                    checkpoints: [],
                     staticObstacles: cloneItems(this.config.OBSTACLES ? this.config.OBSTACLES.LAYOUT : []),
                     dangerousObstacles: [],
                     movingObstacles: [],
@@ -88,7 +89,12 @@
             this.currentLevelData = {
                 levelNumber: blueprint.levelNumber,
                 name: blueprint.name,
+                terrainTheme: blueprint.terrainTheme || 'woodland_road',
+                seed: blueprint.seed || null,
+                startZone: blueprint.startZone ? { ...blueprint.startZone } : null,
+                roadWaypoints: cloneItems(blueprint.roadWaypoints),
                 playerStart: { ...blueprint.playerStart },
+                checkpoints: cloneItems(blueprint.checkpoints),
                 finishZone: blueprint.finishZone ? { ...blueprint.finishZone } : { x: 376, y: 42, width: 148, height: 34 },
                 staticObstacles: cloneItems(blueprint.staticObstacles),
                 dangerousObstacles: cloneItems(blueprint.dangerousObstacles),
@@ -128,6 +134,7 @@
                 staticCount: (data.staticObstacles || []).length,
                 dangerousCount: (data.dangerousObstacles || []).length,
                 movingCount: (data.movingObstacles || []).length,
+                checkpointCount: (data.checkpoints || []).length,
                 enemyCount: (data.enemies || []).length
             };
         }

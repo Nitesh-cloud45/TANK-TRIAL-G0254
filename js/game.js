@@ -258,7 +258,9 @@
                 return;
             }
 
-            // 6. Check finish line completion before enemy post-tick
+            // 6. Advance ordered checkpoints and check finish line activation
+            this.checkpoints.updateCheckpoints(this.tank, this.collision);
+
             if (this.checkpoints.checkFinishLine(this.tank, this.collision)) {
                 this.triggerMissionCompleted();
                 return;
@@ -310,11 +312,14 @@
             this.tank.render(ctx);
             this.hazards.renderExplosions(ctx);
 
+            const cpProgress = this.checkpoints.getProgress();
             this.hud.render(ctx, {
                 level: this.levels.currentLevel,
                 totalLevels: this.levels.totalLevels,
                 levelTimer: this.levelTimer,
                 enemyCount: this.enemies.length,
+                checkpointsCompleted: cpProgress.completed,
+                totalCheckpoints: cpProgress.total,
                 health: this.tank.health,
                 maxHealth: this.tank.maxHealth,
                 state: this.state,

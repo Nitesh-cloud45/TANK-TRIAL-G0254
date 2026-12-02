@@ -1,13 +1,13 @@
 /**
  * TANK TRIAL (G0254)
- * Phase 11: Checkpoints and visible checkered military finish line management.
+ * Phase 11 & 12: Ordered checkpoints, visible finish line, and route activation.
  */
 
 (function (globalScope) {
     'use strict';
 
     /**
-     * Manages level checkpoints, the visible finish line zone, and finish-crossing feedback.
+     * Manages ordered level checkpoints, the visible finish line zone, and completion state.
      */
     class CheckpointManager {
         /**
@@ -16,6 +16,7 @@
         constructor(config = GAME_CONFIG) {
             this.config = config;
             this.checkpoints = [];
+            this.nextCheckpointIndex = 0;
             this.finishZone = null;
             this.finishCrossed = false;
             this.finishFlashTimer = 0;
@@ -27,6 +28,7 @@
          */
         init() {
             this.checkpoints = [];
+            this.nextCheckpointIndex = 0;
             this.finishZone = null;
             this.finishCrossed = false;
             this.finishFlashTimer = 0;
@@ -54,12 +56,43 @@
             }
 
             if (Array.isArray(levelData.checkpoints)) {
-                this.checkpoints = levelData.checkpoints.map((cp) => ({ ...cp, reached: false }));
+                this.checkpoints = levelData.checkpoints.map((cp, index) => ({
+                    id: cp.id || `cp-${index + 1}`,
+                    type: 'circle',
+                    x: cp.x,
+                    y: cp.y,
+                    radius: cp.radius ?? 30,
+                    label: cp.label || `CP-${index + 1}`,
+                    reached: false,
+                    flashTimer: 0
+                }));
             }
         }
 
         /**
-         * Advances finish line animation timers.
+         * Returns true when all configured checkpoints have been collected in order.
+         * Levels without checkpoints return true immediately.
+         * @returns {boolean}
+         */
+        areAllCheckpointsCompleted() {
+            return this.nextCheckpointIndex >= this.checkpoints.length;
+        }
+
+        /**
+         * Returns checkpoint progress telemetry.
+         * @returns {{ completed: number, total: number, nextLabel: string | null }}
+         */
+        getProgress() {
+            const nextCp = this.checkpoints[this.nextCheckpointIndex] || null;
+            return {
+                completed: this.nextCheckpointIndex,
+                total: this.checkpoints.length,
+                nextLabel: nextCp ? nextCp.label : null
+            };
+        }
+
+        /**
+         * Advances visual pulse and checkpoint capture flash timers.
          * @param {number} deltaTime
          */
         update(deltaTime) {
@@ -70,16 +103,52 @@
             if (this.finishFlashTimer > 0) {
                 this.finishFlashTimer = Math.max(0, this.finishFlashTimer - deltaTime);
             }
+            for (let i = 0; i < this.checkpoints.length; i += 1) {
+                if (this.checkpoints[i].flashTimer > 0) {
+                    this.checkpoints[i].flashTimer = Math.max(0, this.checkpoints[i].flashTimer - deltaTime);
+                }
+            }
         }
 
         /**
-         * Checks whether the player's tank has reached and crossed into the finish zone.
+         * Evaluates ONLY the currently active checkpoint so checkpoints must be reached in order.
+         * @param {Tank} tank
+         * @param {CollisionSystem} collision
+         * @returns {object | null} Newly reached checkpoint or null.
+         */
+        updateCheckpoints(tank, collision) {
+            if (!tank || !collision || this.areAllCheckpointsCompleted()) {
+                return null;
+            }
+
+            const activeCp = this.checkpoints[this.nextCheckpointIndex];
+            if (!activeCp || activeCp.reached) {
+                return null;
+            }
+
+            if (collision.checkTankObstacleCollision(tank, activeCp)) {
+                activeCp.reached = true;
+                activeCp.flashTimer = 0.75;
+                this.nextCheckpointIndex += 1;
+                return activeCp;
+            }
+
+            return null;
+        }
+
+        /**
+         * Checks whether the player's tank has reached and crossed the finish zone
+         * (only active once all required checkpoints are completed).
          * @param {Tank} tank
          * @param {CollisionSystem} collision
          * @returns {boolean}
          */
         checkFinishLine(tank, collision) {
             if (this.finishCrossed || !this.finishZone || !tank || !collision) {
+                return false;
+            }
+
+            if (!this.areAllCheckpointsCompleted()) {
                 return false;
             }
 
@@ -95,21 +164,160 @@
         }
 
         /**
-         * Renders the military-racing checkered finish line, twin flags, and FINISH label.
+         * Renders ordered checkpoints and the military-racing finish line.
          * @param {CanvasRenderingContext2D} ctx
          */
         render(ctx) {
-            if (!ctx || !this.finishZone) {
+            if (!ctx) {
+                return;
+            }
+
+            this._renderCheckpoints(ctx);
+            this._renderFinishZone(ctx);
+        }
+
+        /**
+         * Renders each checkpoint ring with distinct visual state (COMPLETED, ACTIVE, LOCKED).
+         * @param {CanvasRenderingContext2D} ctx
+         */
+        _renderCheckpoints(ctx) {
+            if (this.checkpoints.length === 0) {
+                return;
+            }
+
+            const pulse = 0.5 + 0.5 * Math.sin(this.pulseTimer * 5);
+
+            ctx.save();
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+
+            for (let i = 0; i < this.checkpoints.length; i += 1) {
+                const cp = this.checkpoints[i];
+                const isCompleted = cp.reached;
+                const isActive = !isCompleted && i === this.nextCheckpointIndex;
+                const r = cp.radius || 30;
+
+                if (isCompleted) {
+                    ctx.fillStyle = cp.flashTimer > 0
+                        ? 'rgba(62, 207, 94, 0.34)'
+                        : 'rgba(62, 207, 94, 0.14)';
+                    ctx.beginPath();
+                    ctx.arc(cp.x, cp.y, r, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.strokeStyle = '#3ecf5e';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.arc(cp.x, cp.y, r, 0, Math.PI * 2);
+                    ctx.stroke();
+
+                    ctx.fillStyle = 'rgba(18, 36, 22, 0.85)';
+                    ctx.beginPath();
+                    ctx.arc(cp.x, cp.y, 13, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#82f09b';
+                    ctx.font = 'bold 10px Consolas, monospace';
+                    ctx.fillText('OK', cp.x, cp.y + 0.5);
+                } else if (isActive) {
+                    // Expanding target beacon for the current active checkpoint
+                    ctx.strokeStyle = `rgba(212, 167, 44, ${(0.25 + pulse * 0.45).toFixed(3)})`;
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.arc(cp.x, cp.y, r + 4 + pulse * 5, 0, Math.PI * 2);
+                    ctx.stroke();
+
+                    ctx.fillStyle = `rgba(212, 167, 44, ${(0.16 + pulse * 0.12).toFixed(3)})`;
+                    ctx.beginPath();
+                    ctx.arc(cp.x, cp.y, r, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.strokeStyle = '#f2d06b';
+                    ctx.lineWidth = 2.5;
+                    ctx.beginPath();
+                    ctx.arc(cp.x, cp.y, r, 0, Math.PI * 2);
+                    ctx.stroke();
+
+                    ctx.fillStyle = 'rgba(20, 23, 20, 0.88)';
+                    ctx.fillRect(cp.x - 18, cp.y - 9, 36, 18);
+                    ctx.strokeStyle = '#d4a72c';
+                    ctx.lineWidth = 1;
+                    ctx.strokeRect(cp.x - 18, cp.y - 9, 36, 18);
+
+                    ctx.fillStyle = '#f2d06b';
+                    ctx.font = 'bold 10px Consolas, monospace';
+                    ctx.fillText(cp.label, cp.x, cp.y + 0.5);
+                } else {
+                    // Future locked checkpoint (cannot be collected out of order)
+                    ctx.fillStyle = 'rgba(24, 28, 24, 0.30)';
+                    ctx.beginPath();
+                    ctx.arc(cp.x, cp.y, r, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.save();
+                    ctx.strokeStyle = 'rgba(154, 166, 146, 0.50)';
+                    ctx.lineWidth = 1.5;
+                    ctx.setLineDash([5, 5]);
+                    ctx.beginPath();
+                    ctx.arc(cp.x, cp.y, r, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+
+                    ctx.fillStyle = 'rgba(20, 23, 20, 0.78)';
+                    ctx.fillRect(cp.x - 16, cp.y - 8, 32, 16);
+                    ctx.fillStyle = '#9aa692';
+                    ctx.font = 'bold 10px Consolas, monospace';
+                    ctx.fillText(cp.label, cp.x, cp.y + 0.5);
+                }
+            }
+
+            ctx.restore();
+        }
+
+        /**
+         * Renders the finish line banner (locked until checkpoints complete, then active checkered).
+         * @param {CanvasRenderingContext2D} ctx
+         */
+        _renderFinishZone(ctx) {
+            if (!this.finishZone) {
                 return;
             }
 
             const { x, y, width, height } = this.finishZone;
             const pulse = 0.5 + 0.5 * Math.sin(this.pulseTimer * 4);
             const isCrossed = this.finishCrossed;
+            const isUnlocked = this.areAllCheckpointsCompleted();
 
             ctx.save();
 
-            // Outer highlight glow (emerald/gold burst when crossed, subtle amber while active)
+            if (!isUnlocked) {
+                // Locked finish zone until required checkpoints are reached
+                ctx.fillStyle = 'rgba(30, 24, 22, 0.65)';
+                ctx.fillRect(x, y, width, height);
+
+                ctx.strokeStyle = 'rgba(212, 167, 44, 0.45)';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([8, 6]);
+                ctx.strokeRect(x, y, width, height);
+                ctx.setLineDash([]);
+
+                ctx.fillStyle = 'rgba(20, 23, 20, 0.90)';
+                ctx.fillRect(x + (width - 96) * 0.5, y + (height - 16) * 0.5, 96, 16);
+                ctx.fillStyle = '#d4a72c';
+                ctx.font = 'bold 10px Consolas, monospace';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(
+                    `LOCKED ${this.nextCheckpointIndex}/${this.checkpoints.length}`,
+                    x + width * 0.5,
+                    y + height * 0.5 + 0.5
+                );
+
+                ctx.restore();
+                return;
+            }
+
+            // Active / Crossed finish line glow
             ctx.fillStyle = isCrossed
                 ? 'rgba(62, 207, 94, 0.36)'
                 : `rgba(212, 167, 44, ${(0.12 + pulse * 0.1).toFixed(3)})`;
@@ -131,7 +339,6 @@
                 }
             }
 
-            // Crisp tactical frame
             ctx.strokeStyle = isCrossed ? '#3ecf5e' : '#d4a72c';
             ctx.lineWidth = 2;
             ctx.strokeRect(x, y, width, height);
@@ -150,7 +357,6 @@
                 ctx.fill();
             }
 
-            // Center dark pill backing for legible "FINISH" label
             const labelW = 68;
             const labelH = 16;
             const labelX = x + (width - labelW) * 0.5;

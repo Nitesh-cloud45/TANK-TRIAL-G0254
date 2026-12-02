@@ -6,7 +6,7 @@
 const GAME_CONFIG = Object.freeze({
     GAME_TITLE: 'TANK TRIAL',
     GAME_ID: 'G0254',
-    PHASE_LABEL: 'PHASE 11 // FINISH, DAMAGE & COMPLETION',
+    PHASE_LABEL: 'PHASE 12 // LEVEL 2 & CHECKPOINTS',
 
     CANVAS_WIDTH: 900,
     CANVAS_HEIGHT: 600,
@@ -298,30 +298,60 @@ const GAME_CONFIG = Object.freeze({
         }),
         Object.freeze({
             levelNumber: 2,
-            name: 'SECTOR 02 // MINEFIELD CORRIDOR',
-            playerStart: Object.freeze({ x: 450, y: 536, angle: -Math.PI / 2 }),
-            finishZone: Object.freeze({ x: 376, y: 42, width: 148, height: 34 }),
+            name: 'SECTOR 02 // CANYON CONVOY ROUTE',
+            terrainTheme: 'arid_canyon',
+            seed: 20260255,
+            startZone: Object.freeze({ x: 90, y: 496, width: 100, height: 74 }),
+            roadWaypoints: Object.freeze([
+                Object.freeze({ x: 140, y: 600 }),
+                Object.freeze({ x: 140, y: 305 }),
+                Object.freeze({ x: 764, y: 305 }),
+                Object.freeze({ x: 764, y: 0 })
+            ]),
+            playerStart: Object.freeze({ x: 140, y: 534, angle: -Math.PI / 2 }),
+            checkpoints: Object.freeze([
+                Object.freeze({ id: 'l2-cp-1', x: 140, y: 175, radius: 30, label: 'CP-1' }),
+                Object.freeze({ id: 'l2-cp-2', x: 455, y: 305, radius: 30, label: 'CP-2' }),
+                Object.freeze({ id: 'l2-cp-3', x: 765, y: 240, radius: 30, label: 'CP-3' })
+            ]),
+            finishZone: Object.freeze({ x: 690, y: 44, width: 148, height: 34 }),
             staticObstacles: Object.freeze([
-                Object.freeze({ id: 'l2-concrete-1', type: 'rect', kind: 'concrete', x: 250, y: 340, width: 100, height: 32 }),
-                Object.freeze({ id: 'l2-container-1', type: 'rect', kind: 'container', x: 550, y: 340, width: 100, height: 32 }),
-                Object.freeze({ id: 'l2-sandbag-1', type: 'rect', kind: 'sandbag', x: 385, y: 215, width: 130, height: 30 }),
-                Object.freeze({ id: 'l2-rock-1', type: 'circle', kind: 'rock', x: 165, y: 205, radius: 26 }),
-                Object.freeze({ id: 'l2-wreck-1', type: 'rect', kind: 'wreck', x: 705, y: 185, width: 56, height: 48 })
+                Object.freeze({ id: 'l2-concrete-1', type: 'rect', kind: 'concrete', x: 215, y: 405, width: 92, height: 32 }),
+                Object.freeze({ id: 'l2-rock-1', type: 'circle', kind: 'rock', x: 88, y: 315, radius: 24 }),
+                Object.freeze({ id: 'l2-sandbag-1', type: 'rect', kind: 'sandbag', x: 225, y: 120, width: 88, height: 34 }),
+                Object.freeze({ id: 'l2-container-1', type: 'rect', kind: 'container', x: 355, y: 195, width: 96, height: 34 }),
+                Object.freeze({ id: 'l2-wreck-1', type: 'rect', kind: 'wreck', x: 525, y: 165, width: 56, height: 46 }),
+                Object.freeze({ id: 'l2-concrete-2', type: 'rect', kind: 'concrete', x: 375, y: 390, width: 96, height: 32 }),
+                Object.freeze({ id: 'l2-rock-2', type: 'circle', kind: 'rock', x: 605, y: 385, radius: 26 }),
+                Object.freeze({ id: 'l2-sandbag-2', type: 'rect', kind: 'sandbag', x: 645, y: 120, width: 74, height: 32 })
             ]),
             dangerousObstacles: Object.freeze([
-                Object.freeze({ id: 'l2-mine-1', type: 'circle', kind: 'landmine', x: 405, y: 405, radius: 14 }),
-                Object.freeze({ id: 'l2-mine-2', type: 'circle', kind: 'landmine', x: 495, y: 310, radius: 14 }),
-                Object.freeze({ id: 'l2-barrel-1', type: 'circle', kind: 'barrel', x: 340, y: 265, radius: 16 }),
-                Object.freeze({ id: 'l2-barrel-2', type: 'circle', kind: 'barrel', x: 560, y: 265, radius: 16 }),
-                Object.freeze({ id: 'l2-trap-1', type: 'rect', kind: 'trap', x: 205, y: 445, width: 42, height: 32 })
+                Object.freeze({ id: 'l2-mine-1', type: 'circle', kind: 'landmine', x: 180, y: 295, radius: 14 }),
+                Object.freeze({ id: 'l2-barrel-1', type: 'circle', kind: 'barrel', x: 315, y: 270, radius: 16 }),
+                Object.freeze({ id: 'l2-trap-1', type: 'rect', kind: 'trap', x: 535, y: 300, width: 38, height: 32 }),
+                Object.freeze({ id: 'l2-mine-2', type: 'circle', kind: 'landmine', x: 675, y: 275, radius: 14 }),
+                Object.freeze({ id: 'l2-hazard-1', type: 'rect', kind: 'hazard_barrier', x: 755, y: 375, width: 72, height: 22 })
             ]),
             movingObstacles: Object.freeze([
-                Object.freeze({ id: 'l2-mover-1', type: 'rect', kind: 'armored_truck', width: 64, height: 30, startX: 300, startY: 155, endX: 600, endY: 155, speed: 82, lethal: false }),
-                Object.freeze({ id: 'l2-mover-2', type: 'circle', kind: 'patrol_hazard', radius: 17, startX: 195, startY: 270, endX: 195, endY: 400, speed: 70, lethal: true })
+                Object.freeze({ id: 'l2-mover-truck', type: 'rect', kind: 'armored_truck', width: 64, height: 30, startX: 255, startY: 348, endX: 525, endY: 348, speed: 78, lethal: false }),
+                Object.freeze({ id: 'l2-mover-saw-v', type: 'circle', kind: 'patrol_hazard', radius: 17, startX: 112, startY: 235, endX: 112, endY: 425, speed: 68, lethal: true }),
+                Object.freeze({ id: 'l2-mover-saw-h', type: 'circle', kind: 'patrol_hazard', radius: 17, startX: 430, startY: 110, endX: 605, endY: 110, speed: 75, lethal: true })
             ]),
             enemies: Object.freeze([
-                Object.freeze({ id: 'l2-enemy-1', patrolPath: Object.freeze([{ x: 140, y: 95 }, { x: 360, y: 95 }]), speed: 88, rotationSpeed: 2.5, detectionRange: 225, suspicionRange: 270, fovRadians: Math.PI * 0.58, initialAngle: 0 }),
-                Object.freeze({ id: 'l2-enemy-2', patrolPath: Object.freeze([{ x: 540, y: 95 }, { x: 760, y: 95 }]), speed: 88, rotationSpeed: 2.5, detectionRange: 225, suspicionRange: 270, fovRadians: Math.PI * 0.58, initialAngle: Math.PI })
+                Object.freeze({
+                    id: 'l2-enemy-1',
+                    patrolPath: Object.freeze([
+                        Object.freeze({ x: 635, y: 205 }),
+                        Object.freeze({ x: 810, y: 205 }),
+                        Object.freeze({ x: 810, y: 125 })
+                    ]),
+                    speed: 86,
+                    rotationSpeed: 2.4,
+                    detectionRange: 215,
+                    suspicionRange: 265,
+                    fovRadians: Math.PI * 0.56,
+                    initialAngle: Math.PI
+                })
             ])
         }),
         Object.freeze({

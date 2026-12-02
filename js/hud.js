@@ -52,6 +52,11 @@
             const levelText = `LVL ${telemetry.level}/${telemetry.totalLevels}`;
             const timeText = `TIME ${formatTimer(telemetry.levelTimer)}`;
             const enemyText = `ENEMIES ${telemetry.enemyCount}`;
+            const hasCheckpoints = (telemetry.totalCheckpoints || 0) > 0;
+            const cpText = hasCheckpoints
+                ? ` | CP ${telemetry.checkpointsCompleted || 0}/${telemetry.totalCheckpoints}`
+                : '';
+            const leftBoxW = hasCheckpoints ? 364 : 304;
             const statusText = telemetry.state === 'LEVEL_FAILED'
                 ? 'FAILED'
                 : telemetry.state === 'LEVEL_COMPLETED'
@@ -74,14 +79,14 @@
 
             // Top-left mission HUD badge
             ctx.fillStyle = 'rgba(20, 23, 20, 0.80)';
-            ctx.fillRect(14, 14, 304, 24);
+            ctx.fillRect(14, 14, leftBoxW, 24);
             ctx.strokeStyle = 'rgba(74, 92, 66, 0.82)';
             ctx.lineWidth = 1;
-            ctx.strokeRect(14, 14, 304, 24);
+            ctx.strokeRect(14, 14, leftBoxW, 24);
 
             ctx.fillStyle = colors.accent || '#d4a72c';
             ctx.textAlign = 'left';
-            ctx.fillText(`${this.config.GAME_ID} | ${levelText} | ${timeText} | ${enemyText}`, 22, 26);
+            ctx.fillText(`${this.config.GAME_ID} | ${levelText} | ${timeText} | ${enemyText}${cpText}`, 22, 26);
 
             // Top-right Player Health Bar + Status + FPS panel
             const rightBoxW = 326;
