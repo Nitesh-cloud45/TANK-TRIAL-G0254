@@ -193,7 +193,6 @@
             this.lastRespawnPoint = null;
             this.state = STATES.PLAYING;
             this.ui.hideAllOverlays();
-            this.ui.hideAllMenus();
         }
 
         /**
@@ -209,9 +208,13 @@
          * Advances to the next playable level when available.
          */
         nextLevel() {
-            if (this.levels.currentLevel < this.levels.totalLevels) {
-                this.loadLevel(this.levels.currentLevel + 1);
-            }
+            const completedState = (this.config.GAME_STATES && this.config.GAME_STATES.LEVEL_COMPLETED) || 'LEVEL_COMPLETED';
+            if (this.state !== completedState || this.levels.currentLevel >= this.levels.totalLevels) return false;
+
+            const nextLevelNumber = this.levels.currentLevel + 1;
+            this.ui.hideMissionCompleted();
+            this.loadLevel(nextLevelNumber);
+            return true;
         }
 
         /**

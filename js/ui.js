@@ -188,6 +188,8 @@
 
         hideAllOverlays() {
             this.hideAllMenus();
+            this.hideMissionFailed();
+            this.hideMissionCompleted();
         }
 
         renderLevelSelect() {

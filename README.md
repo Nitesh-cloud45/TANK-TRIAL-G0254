@@ -8,6 +8,18 @@ A browser-based 2D HTML5 Canvas tank game in which players navigate a tank throu
 - CSS3
 - Vanilla JavaScript
 
+## Launching the Game
+
+From the project root in PowerShell or a VS Code terminal, start Python's built-in server:
+
+```powershell
+python -m http.server 8000
+```
+
+Then open [http://localhost:8000](http://localhost:8000). Keep the server running while playing; press `Ctrl+C` in the terminal to stop it.
+
+The project has no npm install or build step. Serving over HTTP is recommended so browser storage and audio work consistently.
+
 ## Project Structure
 
 ```text
@@ -26,7 +38,8 @@ TANK-TRIAL-G0254/
 │   ├── hazards.js
 │   ├── levels.js
 │   ├── hud.js
-│   └── ui.js
+│   ├── ui.js
+│   └── audio.js
 ├── assets/
 │   ├── images/
 │   └── sounds/
