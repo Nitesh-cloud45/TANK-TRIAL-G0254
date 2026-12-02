@@ -1173,6 +1173,11 @@
                 level: loopState.game ? loopState.game.levels.currentLevel : 1,
                 levelTimer: loopState.game ? Number(loopState.game.levelTimer.toFixed(2)) : 0,
                 checkpointProgress: loopState.game ? loopState.game.checkpoints.getProgress() : null,
+                respawnCount: loopState.game ? loopState.game.respawnCount : 0,
+                lastRespawnPoint: loopState.game ? loopState.game.lastRespawnPoint : null,
+                statusMessage: loopState.game && loopState.game.checkpoints.statusTimer > 0
+                    ? loopState.game.checkpoints.statusMessage
+                    : '',
                 finishZone: loopState.game ? loopState.game.checkpoints.finishZone : null,
                 finishCrossed: loopState.game ? loopState.game.checkpoints.finishCrossed : false,
                 obstacleCount: loopState.collision && typeof loopState.collision.getObstacles === 'function'
@@ -1211,7 +1216,8 @@
                     angularVelocity: loopState.tank.angularVelocity,
                     health: loopState.tank.health,
                     maxHealth: loopState.tank.maxHealth,
-                    damageFlashTimer: Number((loopState.tank.damageFlashTimer || 0).toFixed(2))
+                    damageFlashTimer: Number((loopState.tank.damageFlashTimer || 0).toFixed(2)),
+                    respawnEffectTimer: Number((loopState.tank.respawnEffectTimer || 0).toFixed(2))
                 } : null,
                 terrainCounts: loopState.terrainData ? {
                     grassPatches: loopState.terrainData.grassPatches.length,

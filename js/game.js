@@ -38,9 +38,12 @@
             this.ui = new UIController(config);
 
             this.enemies = [];
+            this.projectiles = [];
             this.state = (config.GAME_STATES && config.GAME_STATES.PLAYING) || 'PLAYING';
             this.levelTimer = 0;
             this.failureReason = '';
+            this.respawnCount = 0;
+            this.lastRespawnPoint = null;
             this.initialized = false;
         }
 
@@ -96,11 +99,14 @@
             this.enemies = Array.isArray(levelData.enemies) && typeof EnemyTank === 'function'
                 ? levelData.enemies.map((cfg) => new EnemyTank(cfg, this.config))
                 : [];
+            this.projectiles = [];
 
             this.input.clearKeys();
 
             this.levelTimer = 0;
             this.failureReason = '';
+            this.respawnCount = 0;
+            this.lastRespawnPoint = null;
             this.state = STATES.PLAYING;
             this.ui.hideAllOverlays();
         }
@@ -129,6 +135,59 @@
         retryCurrentLevel() {
             this.levels.resetCurrentLevel();
             this.loadActiveLevel();
+        }
+
+        /**
+         * Respawns the player at the latest activated checkpoint (or level start if none activated),
+         * preserving checkpoint progress and level state while clearing damage effects and resetting enemy combat state.
+         * @param {string} [reason]
+         * @returns {{ x: number, y: number, angle: number, checkpointId: string | null, label: string } | null}
+         */
+        respawnAtCheckpoint(reason = '') {
+            const STATES = this.config.GAME_STATES || {
+                PLAYING: 'PLAYING',
+                LEVEL_FAILED: 'LEVEL_FAILED',
+                LEVEL_COMPLETED: 'LEVEL_COMPLETED'
+            };
+            if (this.state !== STATES.PLAYING) {
+                return null;
+            }
+
+            const levelData = this.levels.getCurrentLevelData();
+            const defaultStart = levelData && levelData.playerStart
+                ? levelData.playerStart
+                : {
+                    x: this.config.TANK.START_X,
+                    y: this.config.TANK.START_Y,
+                    angle: this.config.TANK.INITIAL_ROTATION
+                };
+
+            const respawnPoint = this.checkpoints.getRespawnPoint(defaultStart);
+            this.tank.respawnAt(respawnPoint.x, respawnPoint.y, respawnPoint.angle);
+            this.collision.resolveEntityObstacles(this.tank, this.hazards.staticObstacles);
+
+            // Clear temporary damage effects, lingering hit particles, and projectiles targeting the player
+            this.hazards.clearExplosions();
+            this.projectiles = [];
+            this.input.clearKeys();
+
+            // Reset enemy attack/pursuit states without resetting the whole level
+            for (let i = 0; i < this.enemies.length; i += 1) {
+                if (typeof this.enemies[i].resetAttackStateOnRespawn === 'function') {
+                    this.enemies[i].resetAttackStateOnRespawn(respawnPoint.x, respawnPoint.y);
+                }
+            }
+
+            this.failureReason = reason || '';
+            this.respawnCount += 1;
+            this.lastRespawnPoint = { ...respawnPoint };
+            this.state = STATES.PLAYING;
+            this.ui.hideAllOverlays();
+
+            const targetName = respawnPoint.label === 'START' ? 'START ZONE' : respawnPoint.label;
+            this.checkpoints.showStatusMessage(`RESPAWNED AT ${targetName}`, 'respawn', 2.4);
+
+            return respawnPoint;
         }
 
         /**
@@ -226,11 +285,9 @@
                 }
 
                 if (mover.lethal) {
-                    const hitX = (this.tank.x + (mover.cx ?? mover.x)) * 0.5;
-                    const hitY = (this.tank.y + (mover.cy ?? mover.y)) * 0.5;
                     const reason = HAZARD_LABELS[mover.kind] || 'Hit moving battlefield threat.';
                     this.tank.health = 0;
-                    this.triggerMissionFailed(reason, hitX, hitY);
+                    this.respawnAtCheckpoint(reason);
                     return;
                 }
 
@@ -244,17 +301,9 @@
                 this.hazards.dangerousObstacles
             );
             if (hitDanger) {
-                const dangerCenterX = hitDanger.type === 'circle'
-                    ? hitDanger.x
-                    : hitDanger.x + hitDanger.width * 0.5;
-                const dangerCenterY = hitDanger.type === 'circle'
-                    ? hitDanger.y
-                    : hitDanger.y + hitDanger.height * 0.5;
-                const impactX = (this.tank.x + dangerCenterX) * 0.5;
-                const impactY = (this.tank.y + dangerCenterY) * 0.5;
                 const reason = HAZARD_LABELS[hitDanger.kind] || 'Destroyed by dangerous obstacle.';
                 this.tank.health = 0;
-                this.triggerMissionFailed(reason, impactX, impactY);
+                this.respawnAtCheckpoint(reason);
                 return;
             }
 
@@ -285,11 +334,7 @@
                     this.tank.takeDamage(attack.damage);
                     this.hazards.triggerImpact(attack.hitX, attack.hitY);
                     if (this.tank.isDestroyed()) {
-                        this.triggerMissionFailed(
-                            'Tank armor destroyed by enemy attack.',
-                            this.tank.x,
-                            this.tank.y
-                        );
+                        this.respawnAtCheckpoint('Tank armor destroyed by enemy attack.');
                         return;
                     }
                 }
@@ -320,6 +365,8 @@
                 enemyCount: this.enemies.length,
                 checkpointsCompleted: cpProgress.completed,
                 totalCheckpoints: cpProgress.total,
+                statusMessage: this.checkpoints.statusTimer > 0 ? this.checkpoints.statusMessage : '',
+                statusTone: this.checkpoints.statusTone,
                 health: this.tank.health,
                 maxHealth: this.tank.maxHealth,
                 state: this.state,

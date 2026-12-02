@@ -127,6 +127,29 @@
             ctx.textAlign = 'right';
             ctx.fillText(`${statusText} | FPS ${fpsValue} | F:${telemetry.frameCount}`, width - 22, 26);
 
+            // Checkpoint activation / respawn banner placed cleanly below top-left HUD bar
+            if (telemetry.statusMessage) {
+                const text = telemetry.statusMessage;
+                const bannerW = Math.max(210, Math.round(ctx.measureText(text).width) + 22);
+                const bannerX = 14;
+                const bannerY = 44;
+                const accent = telemetry.statusTone === 'respawn'
+                    ? '#69f0ae'
+                    : telemetry.statusTone === 'unlock'
+                        ? '#82f09b'
+                        : '#f2d06b';
+
+                ctx.fillStyle = 'rgba(18, 22, 18, 0.88)';
+                ctx.fillRect(bannerX, bannerY, bannerW, 22);
+                ctx.strokeStyle = accent;
+                ctx.lineWidth = 1.2;
+                ctx.strokeRect(bannerX, bannerY, bannerW, 22);
+
+                ctx.fillStyle = accent;
+                ctx.textAlign = 'left';
+                ctx.fillText(text, bannerX + 10, bannerY + 11);
+            }
+
             ctx.restore();
         }
     }
