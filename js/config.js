@@ -522,9 +522,9 @@ const GAME_CONFIG = Object.freeze({
             difficulty: 'Very Hard',
             playerStart: Object.freeze({ x: 450, y: 536, angle: -Math.PI / 2 }),
             checkpoints: Object.freeze([
-                Object.freeze({ id: 'l5-cp-1', x: 450, y: 455, radius: 30, label: 'CP-1', respawnX: 450, respawnY: 455, respawnAngle: -Math.PI / 2, activated: false }),
-                Object.freeze({ id: 'l5-cp-2', x: 450, y: 320, radius: 30, label: 'CP-2', respawnX: 450, respawnY: 320, respawnAngle: -Math.PI / 2, activated: false }),
-                Object.freeze({ id: 'l5-cp-3', x: 450, y: 145, radius: 30, label: 'CP-3', respawnX: 450, respawnY: 145, respawnAngle: -Math.PI / 2, activated: false })
+                Object.freeze({ id: 'l5-cp-1', x: 330, y: 470, radius: 30, label: 'CP-1', respawnX: 330, respawnY: 470, respawnAngle: -Math.PI / 2, activated: false }),
+                Object.freeze({ id: 'l5-cp-2', x: 780, y: 200, radius: 30, label: 'CP-2', respawnX: 780, respawnY: 200, respawnAngle: -Math.PI / 2, activated: false }),
+                Object.freeze({ id: 'l5-cp-3', x: 80, y: 185, radius: 30, label: 'CP-3', respawnX: 80, respawnY: 185, respawnAngle: -Math.PI / 2, activated: false })
             ]),
             finishZone: Object.freeze({ x: 376, y: 42, width: 148, height: 34 }),
             staticObstacles: Object.freeze([
