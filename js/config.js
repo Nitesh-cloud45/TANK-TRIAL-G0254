@@ -483,8 +483,8 @@ const GAME_CONFIG = Object.freeze({
             difficulty: 'Hard',
             playerStart: Object.freeze({ x: 450, y: 536, angle: -Math.PI / 2 }),
             checkpoints: Object.freeze([
-                Object.freeze({ id: 'l4-cp-1', x: 450, y: 450, radius: 30, label: 'CP-1', respawnX: 450, respawnY: 450, respawnAngle: -Math.PI / 2, activated: false }),
-                Object.freeze({ id: 'l4-cp-2', x: 450, y: 215, radius: 30, label: 'CP-2', respawnX: 450, respawnY: 215, respawnAngle: -Math.PI / 2, activated: false })
+                Object.freeze({ id: 'l4-cp-1', x: 330, y: 470, radius: 30, label: 'CP-1', respawnX: 330, respawnY: 470, respawnAngle: -Math.PI / 2, activated: false }),
+                Object.freeze({ id: 'l4-cp-2', x: 760, y: 280, radius: 30, label: 'CP-2', respawnX: 760, respawnY: 280, respawnAngle: -Math.PI / 2, activated: false })
             ]),
             finishZone: Object.freeze({ x: 376, y: 42, width: 148, height: 34 }),
             staticObstacles: Object.freeze([
