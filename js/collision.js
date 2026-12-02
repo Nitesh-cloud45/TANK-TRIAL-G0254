@@ -95,9 +95,21 @@
                 tank.y = Math.min(Math.max(tank.y, safeMinY), safeMaxY);
             }
 
+            const clampedX = tank.x !== prevX;
+            const clampedY = tank.y !== prevY;
+
+            // Bleed head-on velocity against walls without blocking diagonal wall sliding.
+            if (typeof tank.velocity === 'number' && tank.velocity !== 0) {
+                const movingPerpX = clampedX && Math.abs(Math.sin(tank.angle)) < 0.08;
+                const movingPerpY = clampedY && Math.abs(Math.cos(tank.angle)) < 0.08;
+                if ((clampedX && clampedY) || movingPerpX || movingPerpY) {
+                    tank.velocity = 0;
+                }
+            }
+
             return {
-                clampedX: tank.x !== prevX,
-                clampedY: tank.y !== prevY
+                clampedX,
+                clampedY
             };
         }
     }

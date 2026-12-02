@@ -922,7 +922,9 @@
                     width: loopState.tank.width,
                     height: loopState.tank.height,
                     angle: loopState.tank.angle,
-                    turretAngle: loopState.tank.turretAngle
+                    turretAngle: loopState.tank.turretAngle,
+                    velocity: loopState.tank.velocity,
+                    angularVelocity: loopState.tank.angularVelocity
                 } : null,
                 terrainCounts: loopState.terrainData ? {
                     grassPatches: loopState.terrainData.grassPatches.length,

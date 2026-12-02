@@ -305,6 +305,33 @@
     }
 
     /**
+     * Clamps a numeric value between min and max inclusive.
+     * @param {number} value
+     * @param {number} min
+     * @param {number} max
+     * @returns {number}
+     */
+    function clampValue(value, min, max) {
+        return Math.min(Math.max(value, min), max);
+    }
+
+    /**
+     * Moves a scalar velocity smoothly toward zero by a friction step.
+     * @param {number} current
+     * @param {number} frictionDelta
+     * @returns {number}
+     */
+    function applyFrictionTowardZero(current, frictionDelta) {
+        if (current > 0) {
+            return Math.max(0, current - frictionDelta);
+        }
+        if (current < 0) {
+            return Math.min(0, current + frictionDelta);
+        }
+        return 0;
+    }
+
+    /**
      * Normalizes an angle in radians to the [-PI, PI] range.
      * @param {number} angle
      * @returns {number}
@@ -341,10 +368,24 @@
             this.angle = tankCfg.INITIAL_ROTATION ?? -Math.PI / 2;
             this.turretAngle = tankCfg.INITIAL_TURRET_ANGLE ?? 0;
 
-            // Movement & turret speeds reserved for Phase 5+
+            // Movement & physics configuration
             this.speed = tankCfg.MOVE_SPEED ?? config.PLAYER_MOVEMENT_SPEED;
+            this.maxForwardSpeed = tankCfg.MAX_FORWARD_SPEED ?? this.speed;
+            this.maxReverseSpeed = tankCfg.MAX_REVERSE_SPEED ?? Math.round(this.speed * 0.75);
+            this.acceleration = tankCfg.ACCELERATION ?? 420;
+            this.reverseAcceleration = tankCfg.REVERSE_ACCELERATION ?? 340;
+            this.deceleration = tankCfg.DECELERATION ?? 520;
+            this.friction = tankCfg.FRICTION ?? 280;
+
             this.rotationSpeed = tankCfg.ROTATION_SPEED ?? 2.8;
+            this.maxAngularSpeed = tankCfg.MAX_ANGULAR_SPEED ?? this.rotationSpeed;
+            this.angularAcceleration = tankCfg.ANGULAR_ACCELERATION ?? 14.0;
+            this.angularFriction = tankCfg.ANGULAR_FRICTION ?? 12.0;
             this.turretRotationSpeed = tankCfg.TURRET_ROTATION_SPEED ?? 3.2;
+
+            // Dynamic linear and angular velocity state
+            this.velocity = 0;
+            this.angularVelocity = 0;
 
             // Health state preserved from Phase 1
             this.health = config.INITIAL_PLAYER_HEALTH;
@@ -364,11 +405,14 @@
             this.y = tankCfg.START_Y ?? 536;
             this.angle = tankCfg.INITIAL_ROTATION ?? -Math.PI / 2;
             this.turretAngle = tankCfg.INITIAL_TURRET_ANGLE ?? 0;
+            this.velocity = 0;
+            this.angularVelocity = 0;
             this.health = this.maxHealth;
         }
 
         /**
-         * Updates tank orientation and position using delta-time physics and keyboard input.
+         * Updates tank velocity, angular velocity, orientation, and position using
+         * delta-time acceleration, active braking deceleration, and realistic friction.
          * @param {number} deltaTime - Clamped frame elapsed seconds.
          * @param {InputManager} input - Active input manager instance.
          */
@@ -389,7 +433,30 @@
             const turnDirection = (controls.turnRight ? 1 : 0) - (controls.turnLeft ? 1 : 0);
             const moveDirection = (controls.forward ? 1 : 0) - (controls.backward ? 1 : 0);
 
-            const angularDelta = turnDirection * this.rotationSpeed * deltaTime;
+            // Angular velocity acceleration, braking, and rotational friction
+            if (turnDirection !== 0) {
+                const reversingTurn = (turnDirection > 0 && this.angularVelocity < 0) ||
+                    (turnDirection < 0 && this.angularVelocity > 0);
+                const angularRate = reversingTurn
+                    ? this.angularAcceleration + this.angularFriction
+                    : this.angularAcceleration;
+                this.angularVelocity += turnDirection * angularRate * deltaTime;
+                this.angularVelocity = clampValue(
+                    this.angularVelocity,
+                    -this.maxAngularSpeed,
+                    this.maxAngularSpeed
+                );
+            } else {
+                this.angularVelocity = applyFrictionTowardZero(
+                    this.angularVelocity,
+                    this.angularFriction * deltaTime
+                );
+                if (Math.abs(this.angularVelocity) < 0.02) {
+                    this.angularVelocity = 0;
+                }
+            }
+
+            const angularDelta = this.angularVelocity * deltaTime;
             // Midpoint angle integration keeps curved motion consistent across frame rates.
             const moveAngle = this.angle + angularDelta * 0.5;
 
@@ -397,10 +464,33 @@
                 this.angle = normalizeAngle(this.angle + angularDelta);
             }
 
-            if (moveDirection !== 0) {
+            // Linear velocity acceleration, active braking deceleration, and coasting friction
+            if (moveDirection > 0) {
+                const accel = this.velocity < 0 ? this.deceleration : this.acceleration;
+                this.velocity += accel * deltaTime;
+            } else if (moveDirection < 0) {
+                const accel = this.velocity > 0 ? this.deceleration : this.reverseAcceleration;
+                this.velocity -= accel * deltaTime;
+            } else {
+                this.velocity = applyFrictionTowardZero(
+                    this.velocity,
+                    this.friction * deltaTime
+                );
+                if (Math.abs(this.velocity) < 1.5) {
+                    this.velocity = 0;
+                }
+            }
+
+            this.velocity = clampValue(
+                this.velocity,
+                -this.maxReverseSpeed,
+                this.maxForwardSpeed
+            );
+
+            if (this.velocity !== 0) {
                 const dirX = Math.cos(moveAngle);
                 const dirY = Math.sin(moveAngle);
-                const distance = moveDirection * this.speed * deltaTime;
+                const distance = this.velocity * deltaTime;
 
                 this.x += dirX * distance;
                 this.y += dirY * distance;
