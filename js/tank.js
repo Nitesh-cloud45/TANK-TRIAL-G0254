@@ -334,6 +334,8 @@
             this.y = tankCfg.START_Y ?? 536;
             this.width = tankCfg.WIDTH ?? 42;
             this.height = tankCfg.HEIGHT ?? 52;
+            this.cannonTipOffset = tankCfg.CANNON_TIP_OFFSET ?? 39;
+            this.cannonHalfWidth = tankCfg.CANNON_HALF_WIDTH ?? 3.6;
 
             // Rotation state (radians; -PI/2 points North)
             this.angle = tankCfg.INITIAL_ROTATION ?? -Math.PI / 2;
@@ -403,6 +405,39 @@
                 this.x += dirX * distance;
                 this.y += dirY * distance;
             }
+        }
+
+        /**
+         * Computes world-space min/max X and Y offsets from tank center (x, y)
+         * covering the rotated hull, tracks, and cannon muzzle.
+         * @returns {{ minOffsetX: number, maxOffsetX: number, minOffsetY: number, maxOffsetY: number }}
+         */
+        getRotatedExtents() {
+            const halfLength = this.height / 2;
+            const halfWidth = this.width / 2;
+
+            const cosH = Math.cos(this.angle);
+            const sinH = Math.sin(this.angle);
+            const hullExtentX = Math.abs(halfLength * cosH) + Math.abs(halfWidth * sinH);
+            const hullExtentY = Math.abs(halfLength * sinH) + Math.abs(halfWidth * cosH);
+
+            const turretWorldAngle = this.angle + this.turretAngle;
+            const cosT = Math.cos(turretWorldAngle);
+            const sinT = Math.sin(turretWorldAngle);
+
+            const tip = this.cannonTipOffset;
+            const cHalf = this.cannonHalfWidth;
+            const tipDx1 = tip * cosT - cHalf * sinT;
+            const tipDy1 = tip * sinT + cHalf * cosT;
+            const tipDx2 = tip * cosT + cHalf * sinT;
+            const tipDy2 = tip * sinT - cHalf * cosT;
+
+            return {
+                minOffsetX: Math.min(-hullExtentX, tipDx1, tipDx2),
+                maxOffsetX: Math.max(hullExtentX, tipDx1, tipDx2),
+                minOffsetY: Math.min(-hullExtentY, tipDy1, tipDy2),
+                maxOffsetY: Math.max(hullExtentY, tipDy1, tipDy2)
+            };
         }
 
         /**

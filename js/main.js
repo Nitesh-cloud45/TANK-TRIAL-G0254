@@ -15,6 +15,7 @@
         terrainCache: null,
         terrainData: null,
         tank: null,
+        collision: null,
         input: null,
         inputChips: [],
         lastInputSignature: '',
@@ -738,9 +739,12 @@
 
         if (loopState.tank && loopState.input && typeof loopState.tank.update === 'function') {
             loopState.tank.update(deltaTime, loopState.input);
+            if (loopState.collision && typeof loopState.collision.constrainTankToBounds === 'function') {
+                loopState.collision.constrainTankToBounds(loopState.tank);
+            }
         }
 
-        // Future phases will handle collision, checkpoints, hazards, and level progression here.
+        // Future phases will handle obstacles, checkpoints, hazards, and level progression here.
     }
 
     /**
@@ -873,11 +877,16 @@
             game.init();
             loopState.game = game;
             loopState.tank = game.tank;
+            loopState.collision = game.collision;
             loopState.input = game.input;
             window.tankTrialGame = game;
         } else {
             if (typeof Tank === 'function') {
                 loopState.tank = new Tank(GAME_CONFIG);
+            }
+            if (typeof CollisionSystem === 'function') {
+                loopState.collision = new CollisionSystem(GAME_CONFIG);
+                loopState.collision.init();
             }
             if (typeof InputManager === 'function') {
                 loopState.input = new InputManager(GAME_CONFIG);

@@ -6,7 +6,7 @@
 const GAME_CONFIG = Object.freeze({
     GAME_TITLE: 'TANK TRIAL',
     GAME_ID: 'G0254',
-    PHASE_LABEL: 'PHASE 6 // MOVEMENT & ROTATION',
+    PHASE_LABEL: 'PHASE 7 // BOUNDARY DETECTION',
 
     CANVAS_WIDTH: 900,
     CANVAS_HEIGHT: 600,
@@ -79,6 +79,8 @@ const GAME_CONFIG = Object.freeze({
         START_Y: 536,
         WIDTH: 42,
         HEIGHT: 52,
+        CANNON_TIP_OFFSET: 39,
+        CANNON_HALF_WIDTH: 3.6,
         INITIAL_ROTATION: -Math.PI / 2,
         INITIAL_TURRET_ANGLE: 0,
         MOVE_SPEED: 180,
@@ -107,6 +109,13 @@ const GAME_CONFIG = Object.freeze({
             headlight: '#e8d48b',
             accentStripe: 'rgba(212, 167, 44, 0.72)'
         })
+    }),
+
+    BATTLEFIELD_BOUNDS: Object.freeze({
+        MIN_X: 0,
+        MIN_Y: 0,
+        MAX_X: 900,
+        MAX_Y: 600
     }),
 
     DEFAULT_SETTINGS: Object.freeze({
