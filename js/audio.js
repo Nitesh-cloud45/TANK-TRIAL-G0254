@@ -17,6 +17,8 @@
             this.musicSource = null;
             this.musicGain = null;
             this.musicRequested = false;
+            this.musicLoadPromise = null;
+            this.musicLoadFailed = false;
         }
 
         init(settings = {}) {
@@ -49,66 +51,21 @@
             }
         }
 
-        createMusicBuffer() {
-            if (this.musicBuffer || !this.context) return this.musicBuffer;
-            const sampleRate = this.context.sampleRate;
-            const duration = 8;
-            const buffer = this.context.createBuffer(1, sampleRate * duration, sampleRate);
-            const samples = buffer.getChannelData(0);
-            const beatDuration = 0.5;
-            const addVoice = (start, length, volume, sampleAt) => {
-                const first = Math.floor(start * sampleRate);
-                const last = Math.min(samples.length, Math.ceil((start + length) * sampleRate));
-                for (let index = first; index < last; index += 1) {
-                    const time = index / sampleRate - start;
-                    samples[index] += sampleAt(time) * volume;
-                }
-            };
-
-            const bassNotes = [55, 55, 49, 46];
-            for (let beat = 0; beat < 16; beat += 1) {
-                const start = beat * beatDuration;
-                const bar = Math.floor(beat / 4);
-                const position = beat % 4;
-                if (position === 0 || position === 2) {
-                    addVoice(start, 0.24, 0.48, (time) =>
-                        Math.sin(2 * Math.PI * (95 * time - 24 * time * time)) * Math.exp(-time * 18));
-                }
-                if (position === 1 || position === 3) {
-                    addVoice(start, 0.19, 0.18, (time) =>
-                        (Math.random() * 2 - 1) * Math.exp(-time * 25) +
-                        Math.sin(2 * Math.PI * 185 * time) * Math.exp(-time * 22));
-                }
-                addVoice(start, 0.10, 0.065, (time) =>
-                    (Math.random() * 2 - 1) * Math.exp(-time * 48));
-                addVoice(start + beatDuration / 2, 0.07, 0.035, (time) =>
-                    (Math.random() * 2 - 1) * Math.exp(-time * 58));
-
-                const frequency = bassNotes[bar];
-                addVoice(start, 0.42, 0.11, (time) =>
-                    (Math.sin(2 * Math.PI * frequency * time) +
-                        0.28 * Math.sin(2 * Math.PI * frequency * 2 * time)) *
-                    Math.exp(-time * 3.8));
+        async loadMusicBuffer() {
+            const response = await fetch('assets/sounds/military-training-drum-roll.wav');
+            if (!response.ok) {
+                throw new Error(`Background music request failed (${response.status}).`);
             }
-
-            this.musicBuffer = buffer;
-            return buffer;
+            return this.context.decodeAudioData(await response.arrayBuffer());
         }
 
-        startMusic() {
-            this.musicRequested = true;
-            if (!this.context) this.init({
-                masterVolume: this.masterVolume,
-                effectsVolume: this.effectsVolume,
-                musicVolume: this.musicVolume,
-                muted: this.muted
-            });
-            this.unlock();
-            if (!this.context || this.muted || this.musicVolume <= 0 || this.musicSource) return;
+        playMusicBuffer() {
+            if (!this.context || !this.musicBuffer || !this.musicRequested ||
+                this.muted || this.musicVolume <= 0 || this.musicSource) return;
 
             const source = this.context.createBufferSource();
             const gain = this.context.createGain();
-            source.buffer = this.createMusicBuffer();
+            source.buffer = this.musicBuffer;
             source.loop = true;
             gain.gain.setValueAtTime(this.masterVolume * this.musicVolume, this.context.currentTime);
             source.connect(gain);
@@ -122,6 +79,37 @@
                 }
             };
             source.start();
+        }
+
+        startMusic() {
+            this.musicRequested = true;
+            if (!this.context) this.init({
+                masterVolume: this.masterVolume,
+                effectsVolume: this.effectsVolume,
+                musicVolume: this.musicVolume,
+                muted: this.muted
+            });
+            this.unlock();
+            if (!this.context || this.muted || this.musicVolume <= 0 || this.musicSource) return;
+            if (this.musicBuffer) {
+                this.playMusicBuffer();
+                return;
+            }
+            if (this.musicLoadPromise || this.musicLoadFailed) return;
+
+            const loadPromise = this.loadMusicBuffer()
+                .then((buffer) => {
+                    this.musicBuffer = buffer;
+                    this.playMusicBuffer();
+                })
+                .catch((error) => {
+                    this.musicLoadFailed = true;
+                    console.warn('Background music is unavailable; gameplay will continue without it.', error);
+                })
+                .then(() => {
+                    if (this.musicLoadPromise === loadPromise) this.musicLoadPromise = null;
+                });
+            this.musicLoadPromise = loadPromise;
         }
 
         stopMusic() {

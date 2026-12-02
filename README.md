@@ -43,6 +43,7 @@ TANK-TRIAL-G0254/
 ├── assets/
 │   ├── images/
 │   └── sounds/
+│       └── military-training-drum-roll.wav
 ├── README.md
 └── .gitignore
 ```
@@ -54,7 +55,7 @@ TANK-TRIAL-G0254/
 - **Escape:** Pause or resume.
 - Enemy tanks navigate around obstacles, pursue visible targets, and attack when they have a clear shot.
 - Campaign progress, audio settings, checkpoints, and best times are saved in the browser.
-- Original drill-inspired background music is synthesized locally with Web Audio after gameplay starts. Music, effects, and master volume are adjustable in Settings.
+- Original marching percussion plays from `assets/sounds/military-training-drum-roll.wav` after the first gameplay interaction. Music, effects, and master volume are adjustable separately in Settings.
 - Retry, level transitions, and returning to the main menu reset transient combat state and clean up overlays.
 
-No external music or runtime asset downloads are required.
+The drum-roll WAV was synthesized specifically for this project from original tone and noise components; it uses no external samples, recordings, or third-party composition. No runtime asset downloads are required beyond the local project files.
